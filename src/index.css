@@ -33,6 +33,14 @@
     touch-action: none;
     overscroll-behavior: none;
   }
+
+  input,
+  textarea,
+  select {
+    touch-action: manipulation;
+    user-select: text;
+    -webkit-user-select: text;
+  }
 }
 
 .hd-safe-area {

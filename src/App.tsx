@@ -799,6 +799,11 @@ export default function App() {
     engineRef.current?.setOwnedShopItems(ownedShopItems);
   }, [ownedShopItems]);
 
+  // Pause 3D rendering, physics, and HUD churn while Intro or AuthModal covers the screen (fixes Android typing lag).
+  useEffect(() => {
+    engineRef.current?.setRenderSuspended(showIntro || showStartupAuth);
+  }, [showIntro, showStartupAuth]);
+
   useEffect(() => {
     if (hud.multiplayer.race?.active && !hud.multiplayer.race.finished) {
       setSubModal('none');
@@ -1192,11 +1197,11 @@ export default function App() {
 
   const handleAuthSignInGoogle = useCallback(
     async (displayName: string, avatarId: AvatarId, safeMode = false) => {
-      handleUpdateLocalProfile(displayName, avatarId);
       setAuthBusy(true);
       setAuthError(null);
       try {
         await signInWithGoogle(safeMode);
+        handleUpdateLocalProfile(displayName, avatarId);
         setShowStartupAuth(false);
       } catch (err) {
         const msg = formatGoogleAuthError(err);
@@ -1217,8 +1222,7 @@ export default function App() {
       displayName: string,
       avatarId: AvatarId,
       isRegister: boolean,
-    ) => {
-      handleUpdateLocalProfile(displayName, avatarId);
+    ): Promise<boolean> => {
       setAuthBusy(true);
       setAuthError(null);
       try {
@@ -1227,9 +1231,12 @@ export default function App() {
         } else {
           await signInWithEmail(email, password);
         }
+        handleUpdateLocalProfile(displayName, avatarId);
         setShowStartupAuth(false);
+        return true;
       } catch (err) {
         setAuthError(formatEmailAuthError(err));
+        return false;
       } finally {
         setAuthBusy(false);
       }
@@ -2376,6 +2383,7 @@ export default function App() {
           topSpeedKmh={hud.topSpeedKmh}
           bestDriftScore={hud.bestDriftScore ?? hud.driftScore}
           authBusy={authBusy}
+          authError={authError}
           onUpdateProfile={handleUpdateLocalProfile}
           onUpdateCustomAvatar={handleUpdateCustomAvatar}
           onSignInGoogle={handleSignInGoogle}

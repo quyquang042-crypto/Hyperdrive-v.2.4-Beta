@@ -388,6 +388,25 @@ interface GisGlobal {
 
 let gisLoadPromise: Promise<boolean> | null = null;
 
+export function isCapacitorNative(): boolean {
+  if (typeof window === 'undefined') return false;
+  const w = window as unknown as {
+    Capacitor?: {
+      isNativePlatform?: () => boolean;
+      getPlatform?: () => string;
+    };
+  };
+  if (typeof w.Capacitor?.isNativePlatform === 'function') {
+    try {
+      return Boolean(w.Capacitor.isNativePlatform());
+    } catch {
+      // fallback to platform check
+    }
+  }
+  const platform = typeof w.Capacitor?.getPlatform === 'function' ? w.Capacitor.getPlatform() : '';
+  return platform === 'android' || platform === 'ios';
+}
+
 export function isAndroidWebView(): boolean {
   if (typeof window === 'undefined') return false;
   const w = window as unknown as {
@@ -410,6 +429,22 @@ export function isAndroidWebView(): boolean {
     return true;
   }
   return false;
+}
+
+export function isEmbeddedApkRuntime(): boolean {
+  return isCapacitorNative() || isAndroidWebView();
+}
+
+function extractAuthErrorCode(err: unknown): string {
+  if (err && typeof err === 'object' && 'code' in err) {
+    const code = (err as { code?: unknown }).code;
+    if (typeof code === 'string' && code.trim()) {
+      return code.trim();
+    }
+  }
+  const raw = err instanceof Error ? err.message : String(err);
+  const match = raw.match(/\(?(auth\/[a-z0-9-]+)\)?/i);
+  return match ? match[1].toLowerCase() : '';
 }
 
 function isStorageRestrictedContext(): boolean {
@@ -509,12 +544,17 @@ async function signInWithGoogleViaGis(): Promise<User> {
 
 export function formatGoogleAuthError(err: unknown): string {
   const raw = err instanceof Error ? err.message : String(err);
-  const lower = raw.toLowerCase();
-  if (lower.includes('popup-closed-by-user')) {
+  const code = extractAuthErrorCode(err);
+  const lower = `${code} ${raw}`.toLowerCase();
+  if (lower.includes('popup-closed-by-user') || lower.includes('cancelled-popup-request')) {
     return 'popup-closed-by-user';
   }
-  if (lower.includes('apk-webview-google-blocked')) {
-    return 'Ứng dụng APK WebView chặn cửa sổ Google (gây màn hình trắng gsi/transform). Vui lòng dùng tab "Email & Mật khẩu" ngay bên cạnh hoặc mở link game bằng Chrome.';
+  if (
+    lower.includes('apk-webview-google-blocked') ||
+    lower.includes('the requested action is invalid') ||
+    lower.includes('invalid-action')
+  ) {
+    return 'Đăng nhập Google popup không hoạt động trong bản APK WebView ("The requested action is invalid"). Vui lòng dùng tab "Email & Mật khẩu" (hoạt động ổn định 100% trong APK) hoặc đăng nhập Google trên trình duyệt Chrome.';
   }
   if (lower.includes('missing initial state') || lower.includes('missing-initial-state')) {
     return 'Trình duyệt đang chặn sessionStorage (lỗi trạng thái OAuth). Hãy dùng tab "Email & Mật khẩu" hoặc mở bằng trình duyệt Chrome.';
@@ -526,53 +566,87 @@ export function formatGoogleAuthError(err: unknown): string {
     return 'Trình duyệt không hỗ trợ lưu phiên OAuth Google tại đây. Vui lòng dùng "Email & Mật khẩu" hoặc chơi ngay ở chế độ Khách.';
   }
   if (lower.includes('unauthorized-domain') || lower.includes('origin_mismatch')) {
-    return 'Tên miền hiện tại chưa được cấp phép OAuth Google. Vui lòng dùng "Email & Mật khẩu" hoặc địa chỉ chính thức của game.';
+    return 'Tên miền hiện tại chưa được cấp phép OAuth Google. Vui lòng dùng "Email & Mật khẩu" hoặc mở địa chỉ web chính thức của game.';
   }
   if (lower.includes('operation-not-allowed')) {
-    return 'Đăng nhập Google chưa được bật trong cấu hình Firebase Authentication. Vui lòng xác nhận ủy quyền Firebase hoặc bật Google provider trong Firebase Console.';
+    return 'Đăng nhập Google chưa được bật trong Firebase Console (Authentication → Sign-in method → Google). Vui lòng bật hoặc dùng Email & Mật khẩu.';
   }
   if (lower.includes('network-request-failed')) {
     return 'Mất kết nối mạng khi đăng nhập Google. Vui lòng kiểm tra internet rồi thử lại.';
   }
-  return 'Không thể hoàn tất đăng nhập Google trong môi trường này. Bạn có thể thử lại hoặc chuyển sang tab "Email & Mật khẩu".';
+  if (lower.includes('invalid-api-key') || lower.includes('app-not-authorized')) {
+    return 'Cấu hình khóa Firebase chưa hợp lệ cho môi trường này. Vui lòng kiểm tra Firebase Console.';
+  }
+  const suffix = code ? ` (${code})` : '';
+  return `Không thể hoàn tất đăng nhập Google trong môi trường này${suffix}. Bạn có thể chuyển sang tab "Email & Mật khẩu".`;
 }
 
 export function formatEmailAuthError(err: unknown): string {
   const raw = err instanceof Error ? err.message : String(err);
-  const lower = raw.toLowerCase();
-  if (lower.includes('invalid-email')) {
-    return 'Địa chỉ email không hợp lệ.';
+  const code = extractAuthErrorCode(err);
+  const lower = `${code} ${raw}`.toLowerCase();
+  if (lower.includes('invalid-email') || lower.includes('missing-email')) {
+    return 'Địa chỉ email không hợp lệ. Vui lòng nhập đúng định dạng (vd: ten@gmail.com).';
   }
-  if (lower.includes('user-not-found') || lower.includes('invalid-credential') || lower.includes('wrong-password')) {
+  if (lower.includes('missing-password')) {
+    return 'Vui lòng nhập mật khẩu.';
+  }
+  if (
+    lower.includes('user-not-found') ||
+    lower.includes('invalid-credential') ||
+    lower.includes('wrong-password')
+  ) {
     return 'Email hoặc mật khẩu chưa đúng. Nếu chưa có tài khoản, hãy chuyển sang "Đăng ký".';
   }
   if (lower.includes('email-already-in-use')) {
-    return 'Email này đã được đăng ký. Vui lòng chuyển sang "Đăng nhập".';
+    return 'Email này đã được đăng ký trước đó. Vui lòng chuyển sang "Đăng nhập" hoặc dùng "Quên mật khẩu".';
   }
   if (lower.includes('weak-password')) {
     return 'Mật khẩu quá yếu. Vui lòng nhập tối thiểu 6 ký tự.';
   }
-  if (lower.includes('too-many-requests')) {
-    return 'Quá nhiều lần thử. Vui lòng chờ một lát rồi thử lại.';
+  if (lower.includes('user-disabled')) {
+    return 'Tài khoản này đã bị tạm khóa.';
   }
-  if (lower.includes('operation-not-allowed')) {
-    return 'Đăng nhập Email/Mật khẩu chưa được bật trong cấu hình Firebase Auth.';
+  if (lower.includes('too-many-requests')) {
+    return 'Quá nhiều lần thử liên tiếp. Vui lòng chờ vài phút rồi thử lại.';
+  }
+  if (lower.includes('operation-not-allowed') || lower.includes('admin-restricted-operation')) {
+    return 'Đăng nhập Email/Mật khẩu chưa được bật trong Firebase Console (Authentication → Sign-in method → Email/Password).';
   }
   if (lower.includes('network-request-failed')) {
-    return 'Mất kết nối mạng. Vui lòng kiểm tra internet rồi thử lại.';
+    return 'Mất kết nối mạng. Vui lòng kiểm tra Wi-Fi / 4G rồi thử lại.';
   }
-  return 'Không thể hoàn tất đăng nhập Email. Vui lòng kiểm tra lại thông tin.';
+  if (lower.includes('invalid-api-key') || lower.includes('app-not-authorized')) {
+    return 'Cấu hình Firebase Auth chưa hợp lệ cho bản build này.';
+  }
+  if (lower.includes('internal-error') || lower.includes('invalid-action')) {
+    return 'Máy chủ xác thực gặp lỗi tạm thời. Vui lòng thử lại sau ít giây.';
+  }
+  const suffix = code ? ` (${code})` : '';
+  return `Không thể hoàn tất đăng nhập Email${suffix}. Vui lòng kiểm tra lại thông tin và kết nối mạng.`;
+}
+
+export function isValidEmailFormat(email: string): boolean {
+  const clean = email.trim();
+  if (!clean || clean.length > 254) return false;
+  return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(clean);
 }
 
 export function preloadGoogleSignIn(): void {
-  // Never preload GIS inside Android WebView to avoid accounts.google.com/gsi/transform trap
-  if (!isAndroidWebView() && isStorageRestrictedContext()) {
+  // Never preload GIS inside Capacitor/Android WebView to avoid accounts.google.com/gsi/transform trap
+  if (!isEmbeddedApkRuntime() && isStorageRestrictedContext()) {
     void ensureGisScriptLoaded();
   }
 }
 
 export async function signInWithEmail(email: string, password: string): Promise<User> {
   const cleanEmail = email.trim();
+  if (!isValidEmailFormat(cleanEmail)) {
+    throw new Error('auth/invalid-email');
+  }
+  if (!password) {
+    throw new Error('auth/missing-password');
+  }
   const result = await signInWithEmailAndPassword(auth, cleanEmail, password);
   return result.user;
 }
@@ -583,6 +657,12 @@ export async function registerWithEmail(
   displayName: string,
 ): Promise<User> {
   const cleanEmail = email.trim();
+  if (!isValidEmailFormat(cleanEmail)) {
+    throw new Error('auth/invalid-email');
+  }
+  if (!password || password.length < 6) {
+    throw new Error('auth/weak-password');
+  }
   const cleanName = sanitizeDisplayName(displayName);
   const result = await createUserWithEmailAndPassword(auth, cleanEmail, password);
   if (cleanName) {
@@ -596,12 +676,21 @@ export async function registerWithEmail(
 }
 
 export async function sendPasswordReset(email: string): Promise<void> {
-  await sendPasswordResetEmail(auth, email.trim());
+  const cleanEmail = email.trim();
+  if (!isValidEmailFormat(cleanEmail)) {
+    throw new Error('auth/invalid-email');
+  }
+  await sendPasswordResetEmail(auth, cleanEmail);
 }
 
 export async function signInWithGoogle(preferSafeMode = false): Promise<User> {
-  const inWebView = isAndroidWebView();
-  const tryGisFirst = preferSafeMode && !inWebView;
+  const inEmbeddedApk = isEmbeddedApkRuntime();
+  if (inEmbeddedApk) {
+    // Capacitor Android WebView lacks cross-window opener & native SHA-1 Google Play Services token handoff,
+    // causing Firebase /__/auth/handler to fail with "The requested action is invalid".
+    throw new Error('auth/apk-webview-google-blocked');
+  }
+  const tryGisFirst = preferSafeMode;
 
   if (tryGisFirst) {
     try {
@@ -627,7 +716,6 @@ export async function signInWithGoogle(preferSafeMode = false): Promise<User> {
     }
     const shouldFallbackToGis =
       !tryGisFirst &&
-      !inWebView &&
       isStorageRestrictedContext() &&
       (msg.includes('missing-initial-state') ||
         msg.toLowerCase().includes('missing initial state') ||

@@ -23,6 +23,7 @@ interface ProfileModalProps {
   topSpeedKmh?: number;
   bestDriftScore?: number;
   authBusy: boolean;
+  authError?: string | null;
   onUpdateProfile: (displayName: string, avatarId: AvatarId, bio: string) => void;
   onUpdateCustomAvatar?: (dataUrl: string | null) => void;
   onSignInGoogle: () => Promise<void>;
@@ -62,6 +63,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
   topSpeedKmh = 0,
   bestDriftScore = 0,
   authBusy,
+  authError = null,
   onUpdateProfile,
   onUpdateCustomAvatar,
   onSignInGoogle,
@@ -235,6 +237,15 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
               )}
             </div>
           </div>
+
+          {authError && (
+            <div
+              role="alert"
+              className="px-3 py-2 rounded-lg bg-rose-950/70 border border-rose-500/50 text-[11px] text-rose-200"
+            >
+              {authError}
+            </div>
+          )}
 
           {/* Stats Grid */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">

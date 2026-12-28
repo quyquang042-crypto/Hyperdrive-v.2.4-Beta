@@ -254,6 +254,7 @@ export class GameEngine {
   private frameId = 0;
   private frameCounter = 0;
   private disposed = false;
+  private renderSuspended = false;
   private lastTimestamp = 0;
   private elapsed = 0;
   private lastHudPush = 0;
@@ -785,7 +786,16 @@ export class GameEngine {
   }
 
   private handleKey(e: KeyboardEvent, down: boolean): void {
-    if (document.activeElement?.tagName === 'INPUT') return;
+    if (this.renderSuspended) return;
+    const activeEl = document.activeElement as HTMLElement | null;
+    if (
+      activeEl?.tagName === 'INPUT' ||
+      activeEl?.tagName === 'TEXTAREA' ||
+      activeEl?.tagName === 'SELECT' ||
+      activeEl?.isContentEditable
+    ) {
+      return;
+    }
 
     const code = e.code;
 
@@ -1773,6 +1783,17 @@ export class GameEngine {
   public setPhotoModeActive(active: boolean): void {
     this.photoModeActive = Boolean(active);
     this.pushHudSnapshot(true);
+  }
+
+  public setRenderSuspended(suspended: boolean): void {
+    const next = Boolean(suspended);
+    if (this.renderSuspended === next) return;
+    this.renderSuspended = next;
+    if (next) {
+      this.clearAllInputs();
+    } else {
+      this.lastTimestamp = performance.now();
+    }
   }
 
   public capturePhotoDataUrl(): string | null {
@@ -3545,6 +3566,11 @@ export class GameEngine {
   private startLoop(): void {
     const tick = () => {
       if (this.disposed) return;
+      if (this.renderSuspended) {
+        this.lastTimestamp = performance.now();
+        this.frameId = window.setTimeout(tick, 180);
+        return;
+      }
       this.frameCounter++;
       const now = performance.now();
       const rawDt = Math.max(0.001, (now - this.lastTimestamp) / 1000);
