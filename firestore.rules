@@ -1,0 +1,355 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+    function isSignedIn() {
+      return request.auth != null &&
+        request.auth.uid != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAuthorizedAdminEmail() {
+      return isSignedIn() &&
+        request.auth.token.email_verified == true &&
+        request.auth.token.email != null &&
+        request.auth.token.email.lower() in [
+          'quyquang042@gmail.com',
+          'quyquang012@gmail.com'
+        ];
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 3 && id.size() <= 80 && id.matches('^[a-zA-Z0-9_-]+$');
+    }
+
+    function isValidHexColor(c) {
+      return c is string && c.size() == 7 && c.matches('^#[0-9a-fA-F]{6}$');
+    }
+
+    function isValidCustomAvatarUrl(url) {
+      return url == null ||
+        (url is string &&
+          url.size() <= 15500 &&
+          url.matches('^data:image/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$'));
+    }
+
+    function isValidVehicleId(v) {
+      return v in [
+        'european_hypercar',
+        'track_aero',
+        'luxury_gt',
+        'extreme_coupe',
+        'electric_hyper',
+        'experimental_x',
+        'hyperdriver_x14',
+        'ssc_thrust',
+        'motohyper',
+        'helicopter',
+        'nasa_x43',
+        'super_human',
+        'sam_set',
+        'the_flash'
+      ];
+    }
+
+    function isValidMapId(m) {
+      return m in [
+        'horizon_valley',
+        'tropical_jungle',
+        'desert_frontier',
+        'alpine_coast',
+        'mountain',
+        'endless_cave',
+        'cosmic_frontier',
+        'serpent_canyon',
+        'neon_pass'
+      ];
+    }
+
+    function isValidGraphicsPreset(g) {
+      return g in ['super_optimized', 'low', 'medium', 'high', 'ultra', 'custom'];
+    }
+
+    function isValidAvatarId(a) {
+      return a in [
+        'helmet_gold',
+        'cyber_visor',
+        'drift_skull',
+        'apex_crest',
+        'neon_bolt',
+        'carbon_crown'
+      ];
+    }
+
+    function isValidThemeId(t) {
+      return t in [
+        'amber_obsidian',
+        'cyber_cyan',
+        'crimson_apex',
+        'emerald_carbon',
+        'pearl_studio'
+      ];
+    }
+
+    function validUserProfile(userId) {
+      let d = request.resource.data;
+      return d.keys().hasAll([
+        'uid',
+        'displayName',
+        'email',
+        'avatarId',
+        'selectedVehicle',
+        'selectedMap',
+        'bodyColor',
+        'secondaryColor',
+        'graphicsPreset',
+        'bestTopSpeedKmh',
+        'totalDistanceKm',
+        'bestDriftScore',
+        'gold',
+        'unlockedVehicles',
+        'ownedShopItems',
+        'activeTheme',
+        'adminUnlocked',
+        'hyperdriverX14Unlocked',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      d.keys().hasOnly([
+        'uid',
+        'displayName',
+        'bio',
+        'email',
+        'avatarId',
+        'customAvatarDataUrl',
+        'selectedVehicle',
+        'selectedMap',
+        'bodyColor',
+        'secondaryColor',
+        'graphicsPreset',
+        'bestTopSpeedKmh',
+        'totalDistanceKm',
+        'bestDriftScore',
+        'playtimeSeconds',
+        'achievementRank',
+        'lightSpeedUnlocked',
+        'overallScore',
+        'gold',
+        'unlockedVehicles',
+        'ownedShopItems',
+        'activeTheme',
+        'adminUnlocked',
+        'grantedAdmin',
+        'hyperdriverX14Unlocked',
+        'lastLoginAt',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      d.uid is string &&
+      d.uid == userId &&
+      d.uid == request.auth.uid &&
+      d.displayName is string &&
+      d.displayName.size() >= 1 &&
+      d.displayName.size() <= 32 &&
+      (!('bio' in d) || (d.bio is string && d.bio.size() <= 160)) &&
+      d.email is string &&
+      d.email.size() <= 120 &&
+      isValidAvatarId(d.avatarId) &&
+      (!('customAvatarDataUrl' in d) || isValidCustomAvatarUrl(d.customAvatarDataUrl)) &&
+      isValidVehicleId(d.selectedVehicle) &&
+      isValidMapId(d.selectedMap) &&
+      isValidHexColor(d.bodyColor) &&
+      isValidHexColor(d.secondaryColor) &&
+      isValidGraphicsPreset(d.graphicsPreset) &&
+      (d.bestTopSpeedKmh is int || d.bestTopSpeedKmh is float) &&
+      d.bestTopSpeedKmh >= 0 &&
+      d.bestTopSpeedKmh <= 1200000000 &&
+      (d.totalDistanceKm is int || d.totalDistanceKm is float) &&
+      d.totalDistanceKm >= 0 &&
+      d.totalDistanceKm <= 100000000 &&
+      (d.bestDriftScore is int || d.bestDriftScore is float) &&
+      d.bestDriftScore >= 0 &&
+      d.bestDriftScore <= 100000000 &&
+      (!('playtimeSeconds' in d) || ((d.playtimeSeconds is int || d.playtimeSeconds is float) && d.playtimeSeconds >= 0 && d.playtimeSeconds <= 100000000)) &&
+      (!('achievementRank' in d) || (d.achievementRank is string && d.achievementRank.size() <= 40)) &&
+      (!('lightSpeedUnlocked' in d) || (
+        d.lightSpeedUnlocked is bool &&
+        (!d.lightSpeedUnlocked || isAuthorizedAdminEmail() || (resource != null && resource.data.lightSpeedUnlocked == true))
+      )) &&
+      (!('overallScore' in d) || ((d.overallScore is int || d.overallScore is float) && d.overallScore >= 0 && d.overallScore <= 2000000000)) &&
+      (d.gold is int || d.gold is float) &&
+      d.gold >= 0 &&
+      d.gold <= 1000000000 &&
+      d.unlockedVehicles is list &&
+      d.unlockedVehicles.size() <= 16 &&
+      (!('super_human' in d.unlockedVehicles) || isAuthorizedAdminEmail()) &&
+      (!('the_flash' in d.unlockedVehicles) || isAuthorizedAdminEmail()) &&
+      (d.selectedVehicle != 'super_human' || isAuthorizedAdminEmail()) &&
+      (d.selectedVehicle != 'the_flash' || isAuthorizedAdminEmail()) &&
+      d.ownedShopItems is list &&
+      d.ownedShopItems.size() <= 50 &&
+      (d.ownedShopItems.size() == 0 || (d.ownedShopItems[0] is string && d.ownedShopItems[0].size() <= 48)) &&
+      isValidThemeId(d.activeTheme) &&
+      d.adminUnlocked is bool &&
+      (!d.adminUnlocked || isAuthorizedAdminEmail()) &&
+      (!('grantedAdmin' in d) || (
+        d.grantedAdmin is bool &&
+        (
+          isAuthorizedAdminEmail() ||
+          (resource == null && !d.grantedAdmin) ||
+          (resource != null && d.grantedAdmin == resource.data.grantedAdmin) ||
+          (resource != null && !('grantedAdmin' in resource.data) && !d.grantedAdmin)
+        )
+      )) &&
+      d.hyperdriverX14Unlocked is bool &&
+      (!('lastLoginAt' in d) || d.lastLoginAt is timestamp) &&
+      d.createdAt is timestamp &&
+      d.updatedAt is timestamp &&
+      d.updatedAt == request.time;
+    }
+
+    function validAdminGiftUpdate() {
+      let d = request.resource.data;
+      return d.diff(resource.data).affectedKeys().hasOnly([
+        'gold',
+        'unlockedVehicles',
+        'hyperdriverX14Unlocked',
+        'lightSpeedUnlocked',
+        'grantedAdmin',
+        'updatedAt'
+      ]) &&
+      (d.gold is int || d.gold is float) &&
+      d.gold >= 0 &&
+      d.gold <= 1000000000 &&
+      d.unlockedVehicles is list &&
+      d.unlockedVehicles.size() <= 16 &&
+      !('super_human' in d.unlockedVehicles) &&
+      !('the_flash' in d.unlockedVehicles) &&
+      d.hyperdriverX14Unlocked is bool &&
+      (!('lightSpeedUnlocked' in d) || d.lightSpeedUnlocked is bool) &&
+      (!('grantedAdmin' in d) || d.grantedAdmin is bool) &&
+      d.updatedAt is timestamp &&
+      d.updatedAt == request.time;
+    }
+
+    function validLeaderboardEntry() {
+      let d = request.resource.data;
+      return d.keys().hasAll([
+        'ownerId',
+        'driverName',
+        'vehicleId',
+        'mapId',
+        'topSpeedKmh',
+        'bestDriftScore',
+        'totalDistanceKm',
+        'isAdminRecord',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      d.keys().hasOnly([
+        'ownerId',
+        'driverName',
+        'avatarId',
+        'customAvatarDataUrl',
+        'vehicleId',
+        'mapId',
+        'topSpeedKmh',
+        'bestDriftScore',
+        'totalDistanceKm',
+        'playtimeSeconds',
+        'achievementRank',
+        'unlockedVehicles',
+        'lightSpeedUnlocked',
+        'overallScore',
+        'isAdminRecord',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      d.ownerId is string &&
+      d.ownerId == request.auth.uid &&
+      d.driverName is string &&
+      d.driverName.size() >= 1 &&
+      d.driverName.size() <= 32 &&
+      (!('avatarId' in d) || isValidAvatarId(d.avatarId)) &&
+      (!('customAvatarDataUrl' in d) || isValidCustomAvatarUrl(d.customAvatarDataUrl)) &&
+      isValidVehicleId(d.vehicleId) &&
+      isValidMapId(d.mapId) &&
+      (d.topSpeedKmh is int || d.topSpeedKmh is float) &&
+      d.topSpeedKmh >= 0 &&
+      d.topSpeedKmh <= 1200000000 &&
+      (d.bestDriftScore is int || d.bestDriftScore is float) &&
+      d.bestDriftScore >= 0 &&
+      d.bestDriftScore <= 100000000 &&
+      (d.totalDistanceKm is int || d.totalDistanceKm is float) &&
+      d.totalDistanceKm >= 0 &&
+      d.totalDistanceKm <= 100000000 &&
+      (!('playtimeSeconds' in d) || ((d.playtimeSeconds is int || d.playtimeSeconds is float) && d.playtimeSeconds >= 0 && d.playtimeSeconds <= 100000000)) &&
+      (!('achievementRank' in d) || (d.achievementRank is string && d.achievementRank.size() <= 40)) &&
+      (!('unlockedVehicles' in d) || (d.unlockedVehicles is list && d.unlockedVehicles.size() <= 16 && (!('super_human' in d.unlockedVehicles) || isAuthorizedAdminEmail()) && (!('the_flash' in d.unlockedVehicles) || isAuthorizedAdminEmail()))) &&
+      (!('lightSpeedUnlocked' in d) || (
+        d.lightSpeedUnlocked is bool &&
+        (!d.lightSpeedUnlocked || isAuthorizedAdminEmail() || (exists(/databases/$(database)/documents/users/$(request.auth.uid)) && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.lightSpeedUnlocked == true))
+      )) &&
+      (!('overallScore' in d) || ((d.overallScore is int || d.overallScore is float) && d.overallScore >= 0 && d.overallScore <= 2000000000)) &&
+      d.isAdminRecord is bool &&
+      (!d.isAdminRecord || isAuthorizedAdminEmail()) &&
+      d.createdAt is timestamp &&
+      d.updatedAt is timestamp &&
+      d.updatedAt == request.time;
+    }
+
+    // ===============================================================
+    // Collections
+    // ===============================================================
+    match /users/{userId} {
+      allow get: if isOwner(userId) || isAuthorizedAdminEmail();
+      allow list: if isAuthorizedAdminEmail() && request.query.limit != null && request.query.limit <= 100;
+      allow create: if isOwner(userId) &&
+        validUserProfile(userId) &&
+        request.resource.data.createdAt == request.time;
+      allow update: if (
+        isOwner(userId) &&
+        validUserProfile(userId) &&
+        request.resource.data.uid == resource.data.uid &&
+        request.resource.data.createdAt == resource.data.createdAt
+      ) || (
+        isAuthorizedAdminEmail() &&
+        validAdminGiftUpdate()
+      );
+      allow delete: if isOwner(userId);
+    }
+
+    match /leaderboard/{entryId} {
+      allow get: if isValidId(entryId);
+      allow list: if request.query.limit != null && request.query.limit <= 100;
+      allow create: if isSignedIn() &&
+        isValidId(entryId) &&
+        validLeaderboardEntry() &&
+        request.resource.data.createdAt == request.time;
+      allow update: if isSignedIn() &&
+        isValidId(entryId) &&
+        resource.data.ownerId == request.auth.uid &&
+        validLeaderboardEntry() &&
+        request.resource.data.ownerId == resource.data.ownerId &&
+        request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if isSignedIn() &&
+        isValidId(entryId) &&
+        resource.data.ownerId == request.auth.uid;
+    }
+
+    match /test/connection {
+      allow get: if true;
+      allow list, write: if false;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

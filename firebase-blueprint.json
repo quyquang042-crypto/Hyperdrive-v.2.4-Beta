@@ -1,0 +1,247 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "Driver Profile & Cloud Save",
+      "description": "Single-owner hypercar driver profile, garage preference, custom avatar, Light Speed access, and lifetime telemetry.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID matching document ID."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Driver callsign shown in profile, garage, and leaderboard."
+        },
+        "bio": {
+          "type": "string",
+          "description": "Optional short driver bio (<= 160 chars)."
+        },
+        "email": {
+          "type": "string",
+          "description": "Verified account email stored strictly for owner and authorized admin lookup."
+        },
+        "avatarId": {
+          "type": "string",
+          "description": "Selected driver avatar badge ID."
+        },
+        "customAvatarDataUrl": {
+          "type": ["string", "null"],
+          "description": "Optional cropped custom avatar data URL (PNG/JPEG/WebP, <= 15500 chars)."
+        },
+        "selectedVehicle": {
+          "type": "string",
+          "description": "Active vehicle ID (hypercars, ssc_thrust, motohyper, helicopter, nasa_x43, sam_set, or admin-exclusive super_human / the_flash)."
+        },
+        "selectedMap": {
+          "type": "string",
+          "description": "Last selected world map ID (including cosmic_frontier)."
+        },
+        "bodyColor": {
+          "type": "string",
+          "description": "Hex body paint color for active hypercar."
+        },
+        "secondaryColor": {
+          "type": "string",
+          "description": "Hex accent paint color for active hypercar."
+        },
+        "graphicsPreset": {
+          "type": "string",
+          "description": "Preferred graphics preset (super_optimized, low, medium, high, ultra, custom)."
+        },
+        "bestTopSpeedKmh": {
+          "type": "number",
+          "description": "Personal peak calibrated speed in km/h (up to 1,200,000,000 km/h covering 300,000 km/s Light Speed)."
+        },
+        "totalDistanceKm": {
+          "type": "number",
+          "description": "Cumulative distance driven in km."
+        },
+        "bestDriftScore": {
+          "type": "number",
+          "description": "Best single-session drift score."
+        },
+        "playtimeSeconds": {
+          "type": "number",
+          "description": "Cumulative play duration in seconds."
+        },
+        "achievementRank": {
+          "type": "string",
+          "description": "Current distance achievement rank title."
+        },
+        "lightSpeedUnlocked": {
+          "type": "boolean",
+          "description": "Admin-granted Light Speed access flag (non-admins cannot set true)."
+        },
+        "overallScore": {
+          "type": "number",
+          "description": "Composite leaderboard score derived from speed, distance, and playtime."
+        },
+        "gold": {
+          "type": "number",
+          "description": "In-game Gold currency balance (earned at 10 Gold/km or admin grant/gift)."
+        },
+        "unlockedVehicles": {
+          "type": "array",
+          "description": "Explicitly unlocked/gifted vehicle IDs (super_human and the_flash restricted strictly to authorized admins)."
+        },
+        "ownedShopItems": {
+          "type": "array",
+          "description": "Purchased shop accessories, UI themes, and 16+ engine performance upgrades."
+        },
+        "activeTheme": {
+          "type": "string",
+          "description": "Active UI/game visual theme ID."
+        },
+        "adminUnlocked": {
+          "type": "boolean",
+          "description": "Whether Gmail-verified creator Admin Mode is unlocked."
+        },
+        "grantedAdmin": {
+          "type": "boolean",
+          "description": "Whether an authorized owner Admin granted temporary/revocable Admin rights to this user."
+        },
+        "hyperdriverX14Unlocked": {
+          "type": "boolean",
+          "description": "Whether HYPERDRIVER X-14 has been unlocked via reward code, command, or admin gift."
+        },
+        "lastLoginAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of latest login/sync."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of initial profile creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of latest cloud save."
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "email",
+        "avatarId",
+        "selectedVehicle",
+        "selectedMap",
+        "bodyColor",
+        "secondaryColor",
+        "graphicsPreset",
+        "bestTopSpeedKmh",
+        "totalDistanceKm",
+        "bestDriftScore",
+        "gold",
+        "unlockedVehicles",
+        "ownedShopItems",
+        "activeTheme",
+        "adminUnlocked",
+        "hyperdriverX14Unlocked",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "LeaderboardEntry": {
+      "title": "Global Speed, Distance & Playtime Record",
+      "description": "Verified driver record per map for Top 100 global leaderboard comparison.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "driverName": {
+          "type": "string",
+          "description": "Public driver callsign."
+        },
+        "avatarId": {
+          "type": "string",
+          "description": "Preset avatar badge ID."
+        },
+        "customAvatarDataUrl": {
+          "type": ["string", "null"],
+          "description": "Optional compressed custom avatar data URL."
+        },
+        "vehicleId": {
+          "type": "string",
+          "description": "Hypercar ID used for the record."
+        },
+        "mapId": {
+          "type": "string",
+          "description": "World map ID where the record was set."
+        },
+        "topSpeedKmh": {
+          "type": "number",
+          "description": "Peak speed in km/h (up to 1,200,000,000 km/h)."
+        },
+        "bestDriftScore": {
+          "type": "number",
+          "description": "Peak drift score."
+        },
+        "totalDistanceKm": {
+          "type": "number",
+          "description": "Session/lifetime distance in km."
+        },
+        "playtimeSeconds": {
+          "type": "number",
+          "description": "Cumulative playtime in seconds."
+        },
+        "achievementRank": {
+          "type": "string",
+          "description": "Achievement rank title."
+        },
+        "unlockedVehicles": {
+          "type": "array",
+          "description": "Publicly visible unlocked vehicles for player profile inspection."
+        },
+        "lightSpeedUnlocked": {
+          "type": "boolean",
+          "description": "Whether Admin granted Light Speed to this player."
+        },
+        "overallScore": {
+          "type": "number",
+          "description": "Composite overall ranking score."
+        },
+        "isAdminRecord": {
+          "type": "boolean",
+          "description": "True if achieved while Admin Mode was active."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of entry creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of latest record update."
+        }
+      },
+      "required": [
+        "ownerId",
+        "driverName",
+        "vehicleId",
+        "mapId",
+        "topSpeedKmh",
+        "bestDriftScore",
+        "totalDistanceKm",
+        "isAdminRecord",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private single-owner driver cloud save profile indexed by Firebase Auth UID."
+    },
+    "/leaderboard/{entryId}": {
+      "schema": { "$ref": "#/entities/LeaderboardEntry" },
+      "description": "Publicly readable Top 100 leaderboard entries owned and updated exclusively by their driver."
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "HYPERDRIVE — BEYOND LIMITS",
+  "description": "3D open-world hypercar driving simulator by MrQQuys featuring 1,000+ HP supercars, calibrated physics, and 6 interconnected biomes.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
