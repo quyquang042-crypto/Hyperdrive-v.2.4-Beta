@@ -219,8 +219,14 @@ test('Sonic Boom multi-milestone system fires across all 8 tiers with approachin
     [1235, 10000, 20000, 30000, 60000, 80000, 90000, 100000],
   );
   let state = createSonicMilestoneState();
-  // Approaching 10,000 km/h after crossing 1,235 km/h
-  let res = evaluateSonicMilestones(state, 1235, true, 100);
+  // Approaching Mach 1 (1,235 km/h) must NOT show the distant approaching smoke barrier wall
+  let res = evaluateSonicMilestones(state, 1050, true, 50);
+  assert.equal(res.triggered, false);
+  assert.equal(res.approachingMilestoneKmh, null);
+  assert.equal(res.approachProgress, 0);
+
+  // Crossing 1,235 km/h still fires Sonic Boom
+  res = evaluateSonicMilestones(state, 1235, true, 100);
   assert.equal(res.triggered, true);
   assert.equal(res.milestoneKmh, 1235);
   assert.equal(res.tier, 1);

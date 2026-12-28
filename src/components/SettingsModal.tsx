@@ -10,6 +10,7 @@ import {
   Play,
   ShieldAlert,
   ShieldCheck,
+  Sparkles,
   Terminal,
   X,
 } from 'lucide-react';
@@ -98,6 +99,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           effectsQuality: 'low',
           trafficDensity: 0.25,
           motionBlur: false,
+          bloomIntensity: 0,
+          shaderPreset: 'natural',
+          volumetricRays: false,
+          chromaticAberration: false,
+          sharpeningLevel: 0,
+          anisotropicFiltering: 'off',
         },
       });
     } else if (preset === 'medium') {
@@ -112,7 +119,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           viewDistance: 'medium',
           effectsQuality: 'medium',
           trafficDensity: 0.5,
-          motionBlur: true,
+          motionBlur: false,
+          bloomIntensity: 0.35,
+          shaderPreset: 'cinematic',
+          volumetricRays: true,
+          chromaticAberration: false,
+          sharpeningLevel: 0.25,
+          anisotropicFiltering: '4x',
         },
       });
     } else if (preset === 'high') {
@@ -128,6 +141,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           effectsQuality: 'high',
           trafficDensity: 0.65,
           motionBlur: true,
+          bloomIntensity: 0.55,
+          shaderPreset: 'cinematic',
+          volumetricRays: true,
+          chromaticAberration: false,
+          sharpeningLevel: 0.4,
+          anisotropicFiltering: '8x',
         },
       });
     } else if (preset === 'ultra') {
@@ -139,10 +158,16 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           resolutionScale: 1.0,
           shadowQuality: 'high',
           reflectionQuality: 'high',
-          viewDistance: 'far',
+          viewDistance: 'ultra',
           effectsQuality: 'high',
           trafficDensity: 0.75,
           motionBlur: true,
+          bloomIntensity: 0.75,
+          shaderPreset: 'vivid',
+          volumetricRays: true,
+          chromaticAberration: true,
+          sharpeningLevel: 0.55,
+          anisotropicFiltering: '16x',
         },
       });
     } else if (preset === 'super_optimized') {
@@ -158,6 +183,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           effectsQuality: 'low',
           trafficDensity: 0.35,
           motionBlur: false,
+          bloomIntensity: 0,
+          shaderPreset: 'natural',
+          volumetricRays: false,
+          chromaticAberration: false,
+          sharpeningLevel: 0,
+          anisotropicFiltering: 'off',
           dynamicQualityMode: 'high_performance',
         },
       });
@@ -556,6 +587,223 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     }`}
                   >
                     {settings.performance.reduceVisualEffects ? 'ON' : 'OFF'}
+                  </button>
+                </div>
+              </div>
+
+              {/* Peak Graphics & Shader Pipeline (6 extra controls + Motion Blur) */}
+              <div className="p-3 rounded-lg bg-zinc-950 border border-cyan-500/30 space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="font-semibold text-cyan-200 flex items-center gap-1.5">
+                    <Sparkles className="w-3.5 h-3.5 text-cyan-400" />
+                    <span>Render, Shader &amp; Post-FX (Peak Graphics)</span>
+                  </span>
+                  <span className="text-[10px] font-mono text-zinc-400">v2.4.1 Beta</span>
+                </div>
+
+                {/* 1. Shader Color Preset */}
+                <div>
+                  <label className="block text-zinc-300 mb-1">Shader Preset (Bộ lọc màu)</label>
+                  <div className="grid grid-cols-5 gap-1">
+                    {(
+                      [
+                        { id: 'natural', label: 'Natural' },
+                        { id: 'cinematic', label: 'Cinema' },
+                        { id: 'vivid', label: 'Vivid' },
+                        { id: 'cyberpunk', label: 'Cyber' },
+                        { id: 'noir', label: 'Noir' },
+                      ] as const
+                    ).map((sp) => (
+                      <button
+                        key={sp.id}
+                        type="button"
+                        data-testid={`shader-preset-${sp.id}`}
+                        onClick={() =>
+                          onUpdateSettings({
+                            ...settings,
+                            performance: {
+                              ...settings.performance,
+                              preset: 'custom',
+                              shaderPreset: sp.id,
+                            },
+                          })
+                        }
+                        className={`py-1.5 rounded border text-[10px] font-semibold cursor-pointer ${
+                          (settings.performance.shaderPreset ?? 'cinematic') === sp.id
+                            ? 'bg-cyan-500 text-zinc-950 border-cyan-300 font-bold'
+                            : 'bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-zinc-600'
+                        }`}
+                      >
+                        {sp.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* 2. Bloom Intensity */}
+                <div>
+                  <label className="flex justify-between text-zinc-300 mb-1">
+                    <span>Bloom Intensity (Phát sáng HDR)</span>
+                    <span className="font-mono-tabular text-amber-300">
+                      {Math.round((settings.performance.bloomIntensity ?? 0.45) * 100)}%
+                    </span>
+                  </label>
+                  <input
+                    type="range"
+                    data-testid="bloom-intensity-slider"
+                    min={0}
+                    max={1.5}
+                    step={0.05}
+                    value={settings.performance.bloomIntensity ?? 0.45}
+                    onChange={(e) =>
+                      onUpdateSettings({
+                        ...settings,
+                        performance: {
+                          ...settings.performance,
+                          preset: 'custom',
+                          bloomIntensity: Number(e.target.value),
+                        },
+                      })
+                    }
+                    className="w-full accent-amber-400"
+                  />
+                </div>
+
+                {/* 3. Sharpening */}
+                <div>
+                  <label className="flex justify-between text-zinc-300 mb-1">
+                    <span>Image Sharpening (Độ sắc nét cạnh)</span>
+                    <span className="font-mono-tabular text-cyan-300">
+                      {Math.round((settings.performance.sharpeningLevel ?? 0.35) * 100)}%
+                    </span>
+                  </label>
+                  <input
+                    type="range"
+                    data-testid="sharpening-level-slider"
+                    min={0}
+                    max={1.0}
+                    step={0.05}
+                    value={settings.performance.sharpeningLevel ?? 0.35}
+                    onChange={(e) =>
+                      onUpdateSettings({
+                        ...settings,
+                        performance: {
+                          ...settings.performance,
+                          preset: 'custom',
+                          sharpeningLevel: Number(e.target.value),
+                        },
+                      })
+                    }
+                    className="w-full accent-cyan-400"
+                  />
+                </div>
+
+                {/* 4. Anisotropic Filtering */}
+                <div>
+                  <label className="block text-zinc-300 mb-1">Anisotropic Filtering (Độ nét mặt đường)</label>
+                  <div className="grid grid-cols-4 gap-1.5">
+                    {(['off', '4x', '8x', '16x'] as const).map((af) => (
+                      <button
+                        key={af}
+                        type="button"
+                        data-testid={`aniso-${af}`}
+                        onClick={() =>
+                          onUpdateSettings({
+                            ...settings,
+                            performance: {
+                              ...settings.performance,
+                              preset: 'custom',
+                              anisotropicFiltering: af,
+                            },
+                          })
+                        }
+                        className={`py-1.5 rounded border text-[10.5px] font-mono font-bold uppercase cursor-pointer ${
+                          (settings.performance.anisotropicFiltering ?? '8x') === af
+                            ? 'bg-amber-500 text-zinc-950 border-amber-400'
+                            : 'bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-zinc-600'
+                        }`}
+                      >
+                        {af}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* 5, 6 & Motion Blur toggles */}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5 pt-1">
+                  <button
+                    type="button"
+                    data-testid="toggle-motion-blur"
+                    onClick={() =>
+                      onUpdateSettings({
+                        ...settings,
+                        performance: {
+                          ...settings.performance,
+                          preset: 'custom',
+                          motionBlur: !settings.performance.motionBlur,
+                        },
+                      })
+                    }
+                    className={`p-2 rounded border text-left cursor-pointer ${
+                      settings.performance.motionBlur
+                        ? 'bg-amber-500/20 border-amber-400 text-amber-100'
+                        : 'bg-zinc-900 border-zinc-800 text-zinc-400'
+                    }`}
+                  >
+                    <div className="text-[10.5px] font-bold">Motion Blur</div>
+                    <div className="text-[9.5px] opacity-80">
+                      {settings.performance.motionBlur ? 'BẬT' : 'TẮT'}
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    data-testid="toggle-volumetric-rays"
+                    onClick={() =>
+                      onUpdateSettings({
+                        ...settings,
+                        performance: {
+                          ...settings.performance,
+                          preset: 'custom',
+                          volumetricRays: !(settings.performance.volumetricRays !== false),
+                        },
+                      })
+                    }
+                    className={`p-2 rounded border text-left cursor-pointer ${
+                      settings.performance.volumetricRays !== false
+                        ? 'bg-cyan-500/20 border-cyan-400 text-cyan-100'
+                        : 'bg-zinc-900 border-zinc-800 text-zinc-400'
+                    }`}
+                  >
+                    <div className="text-[10.5px] font-bold">Sun God Rays</div>
+                    <div className="text-[9.5px] opacity-80">
+                      {settings.performance.volumetricRays !== false ? 'BẬT' : 'TẮT'}
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    data-testid="toggle-chromatic-aberration"
+                    onClick={() =>
+                      onUpdateSettings({
+                        ...settings,
+                        performance: {
+                          ...settings.performance,
+                          preset: 'custom',
+                          chromaticAberration: !settings.performance.chromaticAberration,
+                        },
+                      })
+                    }
+                    className={`p-2 rounded border text-left cursor-pointer ${
+                      settings.performance.chromaticAberration
+                        ? 'bg-fuchsia-500/20 border-fuchsia-400 text-fuchsia-100'
+                        : 'bg-zinc-900 border-zinc-800 text-zinc-400'
+                    }`}
+                  >
+                    <div className="text-[10.5px] font-bold">Chromatic FX</div>
+                    <div className="text-[9.5px] opacity-80">
+                      {settings.performance.chromaticAberration ? 'BẬT' : 'TẮT'}
+                    </div>
                   </button>
                 </div>
               </div>
@@ -1705,7 +1953,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               : settings.gameplay.speedUnit === 'kmh'
                 ? 'km/h'
                 : 'Auto (km/h · km/s)'}{' '}
-            · v2.4.0 Beta
+            · v2.4.1 Beta
           </span>
           <span data-testid="creator-static-signature" className="text-zinc-500 px-2 py-1 select-none">
             Created by MrQQuys

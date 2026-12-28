@@ -33,6 +33,7 @@ function createResilientAuth(): Auth {
 }
 
 export const auth = createResilientAuth();
+auth.languageCode = 'vi';
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.addScope('email');
 googleProvider.addScope('profile');

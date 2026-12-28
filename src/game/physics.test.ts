@@ -869,3 +869,48 @@ test('Supreme Admin commands parse cleanly and physics matches true wall-clock k
   });
   assert.ok(airLow.y > airHigh.y, 'Lower gravityScale should fall noticeably slower');
 });
+
+test('Reverse steering matches real car dynamics (reverse+left turns nose right, reverse+right turns nose left)', () => {
+  const spec = VEHICLES.european_hypercar;
+  let revLeft = createInitialVehicleState(0, 120, 0, 'horizon_valley');
+  let revRight = createInitialVehicleState(0, 120, 0, 'horizon_valley');
+  let fwdLeft = createInitialVehicleState(0, 120, 0, 'horizon_valley');
+
+  for (let i = 0; i < 20; i++) {
+    revLeft = stepVehiclePhysics(revLeft, 0.05, {
+      spec,
+      inputs: { ...IDLE_INPUTS, reverse: true, left: true },
+      weather: 'clear',
+      adminEnabled: false,
+      steeringSensitivity: 10,
+      drivingAssist: true,
+      absEnabled: true,
+    });
+    revRight = stepVehiclePhysics(revRight, 0.05, {
+      spec,
+      inputs: { ...IDLE_INPUTS, reverse: true, right: true },
+      weather: 'clear',
+      adminEnabled: false,
+      steeringSensitivity: 10,
+      drivingAssist: true,
+      absEnabled: true,
+    });
+    fwdLeft = stepVehiclePhysics(fwdLeft, 0.05, {
+      spec,
+      inputs: { ...IDLE_INPUTS, accelerate: true, left: true },
+      weather: 'clear',
+      adminEnabled: false,
+      steeringSensitivity: 10,
+      drivingAssist: true,
+      absEnabled: true,
+    });
+  }
+
+  // In Three.js (heading 0 = -Z): forward+left -> positive yaw (+heading)
+  assert.ok(fwdLeft.heading > 0.05, `Expected forward+left heading > 0, got ${fwdLeft.heading}`);
+  // Reverse+left -> rear swings left so nose points RIGHT -> negative yaw (-heading)
+  assert.ok(revLeft.heading < -0.05, `Expected reverse+left heading < 0 (nose right), got ${revLeft.heading}`);
+  // Reverse+right -> rear swings right so nose points LEFT -> positive yaw (+heading)
+  assert.ok(revRight.heading > 0.05, `Expected reverse+right heading > 0 (nose left), got ${revRight.heading}`);
+});
+

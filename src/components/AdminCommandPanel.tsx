@@ -1,13 +1,17 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Activity,
+  Check,
   ChevronDown,
   ChevronUp,
   Clock,
   Coins,
+  Copy,
+  Eye,
   Gift,
   History,
   Navigation,
+  RefreshCw,
   Rocket,
   Search,
   Send,
@@ -18,6 +22,7 @@ import {
   X,
   Zap,
 } from 'lucide-react';
+import { ADMIN_NUMERIC_ID, isAuthorizedAdminEmail } from '../game/adminSystem';
 import { adminGiftToUser, CloudUserProfileData, searchRegisteredUsers } from '../game/cloudSync';
 import { ADMIN_GRANT_GOLD_AMOUNT, AVATARS, parseAdminCommand } from '../game/shopData';
 import { AdminSpeedTier, HudSnapshot, VehicleStyleId } from '../game/types';
@@ -122,8 +127,12 @@ export const AdminCommandPanel: React.FC<AdminCommandPanelProps> = ({
   onClose,
 }) => {
   const [minimized, setMinimized] = useState(false);
-  const [activeTab, setActiveTab] = useState<'all' | 'world' | 'players' | 'logs'>('all');
+  const [activeTab, setActiveTab] = useState<'all' | 'world' | 'players' | 'observe' | 'logs'>('all');
   const [commandHistory, setCommandHistory] = useState<string[]>([]);
+  const [observePlayers, setObservePlayers] = useState<CloudUserProfileData[]>([]);
+  const [observeLoading, setObserveLoading] = useState(false);
+  const [observeError, setObserveError] = useState<string | null>(null);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
   const [pos, setPos] = useState({ x: 18, y: 120 });
   const dragRef = useRef<{ active: boolean; ox: number; oy: number }>({
     active: false,
@@ -577,21 +586,40 @@ export const AdminCommandPanel: React.FC<AdminCommandPanelProps> = ({
 
       {!minimized && (
         <div className="p-3 space-y-2.5 max-h-[68vh] overflow-y-auto custom-scroll">
-          {/* v2.4.0 Beta Tab Navigation */}
-          <div className="grid grid-cols-4 gap-1 p-1 rounded-lg bg-zinc-900 border border-zinc-800">
+          {/* v2.4.1 Beta Tab Navigation */}
+          <div className="grid grid-cols-5 gap-1 p-1 rounded-lg bg-zinc-900 border border-zinc-800">
             {(
               [
                 { id: 'all', label: 'All' },
                 { id: 'world', label: 'World' },
                 { id: 'players', label: 'Players' },
+                { id: 'observe', label: 'Observe' },
                 { id: 'logs', label: 'Logs' },
               ] as const
             ).map((t) => (
               <button
                 key={t.id}
                 type="button"
-                onClick={() => setActiveTab(t.id)}
-                className={`py-1 rounded text-[10px] font-bold uppercase tracking-wider cursor-pointer transition-colors ${
+                data-testid={`admin-tab-${t.id}`}
+                onClick={() => {
+                  setActiveTab(t.id);
+                  if (t.id === 'observe') {
+                    setObserveLoading(true);
+                    setObserveError(null);
+                    void searchRegisteredUsers('')
+                      .then((rows) => {
+                        const verifiedOnly = rows.filter(
+                          (u) => Boolean(u.email) && u.emailVerified !== false,
+                        );
+                        setObservePlayers(verifiedOnly);
+                      })
+                      .catch(() => {
+                        setObserveError('Không tải được danh sách người chơi (kiểm tra mạng / quyền Admin).');
+                      })
+                      .finally(() => setObserveLoading(false));
+                  }
+                }}
+                className={`py-1 rounded text-[9.5px] font-bold uppercase tracking-wider cursor-pointer transition-colors ${
                   activeTab === t.id
                     ? 'bg-gradient-to-r from-amber-400 to-cyan-400 text-zinc-950'
                     : 'text-zinc-400 hover:text-white'
@@ -601,6 +629,158 @@ export const AdminCommandPanel: React.FC<AdminCommandPanelProps> = ({
               </button>
             ))}
           </div>
+
+          {activeTab === 'observe' && (
+            <div data-testid="admin-observe-panel" className="space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 text-[11px] font-bold text-cyan-300">
+                  <Eye className="w-3.5 h-3.5" />
+                  <span>Observe Panel — Gmail đã xác minh ({observePlayers.length})</span>
+                </div>
+                <button
+                  type="button"
+                  disabled={observeLoading}
+                  onClick={() => {
+                    setObserveLoading(true);
+                    setObserveError(null);
+                    void searchRegisteredUsers('')
+                      .then((rows) => {
+                        setObservePlayers(
+                          rows.filter((u) => Boolean(u.email) && u.emailVerified !== false),
+                        );
+                      })
+                      .catch(() => {
+                        setObserveError('Không thể làm mới danh sách.');
+                      })
+                      .finally(() => setObserveLoading(false));
+                  }}
+                  className="px-2 py-1 rounded bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-zinc-200 text-[10px] flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                >
+                  <RefreshCw className="w-3 h-3" />
+                  <span>Tải lại</span>
+                </button>
+              </div>
+
+              {observeError && (
+                <div className="px-2.5 py-1.5 rounded bg-rose-950/60 border border-rose-500/40 text-rose-200 text-[10px]">
+                  {observeError}
+                </div>
+              )}
+
+              <div className="max-h-56 overflow-y-auto custom-scroll space-y-1.5">
+                {observeLoading ? (
+                  <div className="text-[11px] text-zinc-400 py-3 text-center">
+                    Đang tải trạng thái người chơi thực...
+                  </div>
+                ) : observePlayers.length === 0 ? (
+                  <div className="text-[11px] text-zinc-500 py-3 text-center">
+                    Chưa có tài khoản Gmail đã xác minh nào trong cơ sở dữ liệu.
+                  </div>
+                ) : (
+                  observePlayers.map((p) => {
+                    const lastSeenObj = p.lastSeenAt as { toMillis?: () => number; seconds?: number } | undefined;
+                    const lastSeenMs =
+                      typeof lastSeenObj?.toMillis === 'function'
+                        ? lastSeenObj.toMillis()
+                        : typeof lastSeenObj?.seconds === 'number'
+                          ? lastSeenObj.seconds * 1000
+                          : 0;
+                    const isOnline = Boolean(p.online) && lastSeenMs > 0 && Date.now() - lastSeenMs < 180_000;
+                    const isAdm = Boolean(p.adminUnlocked || p.grantedAdmin || isAuthorizedAdminEmail(p.email));
+                    const shownId = isAdm ? ADMIN_NUMERIC_ID : p.numericId || p.uid.slice(0, 10);
+                    return (
+                      <div
+                        key={p.uid}
+                        className="p-2 rounded-lg bg-zinc-900/95 border border-zinc-800 space-y-1"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <span
+                              className={`w-2 h-2 rounded-full shrink-0 ${
+                                isOnline ? 'bg-emerald-400' : 'bg-zinc-600'
+                              }`}
+                              title={isOnline ? 'Đang Online' : 'Offline'}
+                            />
+                            <span className="text-[11px] font-bold text-white truncate">
+                              {p.displayName}
+                            </span>
+                            {isAdm && (
+                              <span className="px-1.5 py-0.5 rounded bg-amber-500/20 border border-amber-400/50 text-amber-300 text-[9px] font-bold shrink-0">
+                                ADMIN
+                              </span>
+                            )}
+                          </div>
+                          <button
+                            type="button"
+                            data-testid={`observe-copy-id-${p.uid}`}
+                            onClick={() => {
+                              void navigator.clipboard?.writeText(shownId).catch(() => {});
+                              setCopiedId(shownId);
+                              setAdminGrantInput(shownId);
+                              setStatusLog(`Đã copy ID ${shownId} & điền vào ô Give admin.`);
+                              window.setTimeout(() => setCopiedId(null), 1600);
+                            }}
+                            title="Bấm để sao chép ID & điền vào ô Give admin"
+                            className="px-1.5 py-0.5 rounded bg-zinc-950 border border-zinc-700 hover:border-cyan-400/60 text-cyan-300 font-mono text-[9.5px] inline-flex items-center gap-1 cursor-pointer shrink-0"
+                          >
+                            <span>{shownId}</span>
+                            {copiedId === shownId ? (
+                              <Check className="w-2.5 h-2.5 text-emerald-400" />
+                            ) : (
+                              <Copy className="w-2.5 h-2.5 text-zinc-400" />
+                            )}
+                          </button>
+                        </div>
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-1 text-[9.5px] text-zinc-300 font-mono-tabular">
+                          <span className="truncate">Rank: {p.achievementRank || 'Rookie'}</span>
+                          <span className="text-amber-300 truncate">
+                            {Number(p.gold ?? 0).toLocaleString()} G
+                          </span>
+                          <span className="text-sky-300 truncate">
+                            {Math.round(Number(p.bestTopSpeedKmh ?? 0)).toLocaleString()} km/h
+                          </span>
+                          <span className="text-zinc-400 truncate">Map: {p.selectedMap}</span>
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+
+              <div className="p-2 rounded-lg bg-zinc-900/90 border border-amber-500/40 space-y-1.5">
+                <div className="text-[10px] font-bold uppercase tracking-wider text-amber-300">
+                  Give admin (Nhập ID 10 số hoặc bấm vào ID phía trên)
+                </div>
+                <div className="flex items-center gap-1">
+                  <input
+                    type="text"
+                    data-testid="observe-give-admin-input"
+                    value={adminGrantInput}
+                    onChange={(e) => setAdminGrantInput(e.target.value)}
+                    placeholder="Nhập ID 10 số (vd: 5839201476)..."
+                    className="flex-1 min-w-0 px-2 py-1 rounded bg-zinc-950 border border-zinc-700 text-white text-[10px] font-mono focus:outline-none focus:border-amber-400"
+                  />
+                  <button
+                    type="button"
+                    data-testid="observe-give-admin-btn"
+                    onClick={() => {
+                      const target = adminGrantInput.trim();
+                      if (!target) {
+                        setStatusLog('Hãy nhập ID 10 số hoặc tên người chơi.');
+                        return;
+                      }
+                      void onGiveAdminRole?.(target, 'grant').then((r) => {
+                        if (r) setStatusLog(r.message);
+                      });
+                    }}
+                    className="px-2.5 py-1 rounded bg-amber-400 hover:bg-amber-300 text-zinc-950 font-bold text-[10px] cursor-pointer shrink-0"
+                  >
+                    Give admin
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
 
           {activeTab === 'logs' && (
             <div className="space-y-2">
@@ -1167,7 +1347,7 @@ export const AdminCommandPanel: React.FC<AdminCommandPanelProps> = ({
                 data-testid="admin-grant-name-input"
                 value={adminGrantInput}
                 onChange={(e) => setAdminGrantInput(e.target.value)}
-                placeholder="Nhập tên người chơi..."
+                placeholder="Nhập tên hoặc ID 10 số..."
                 className="flex-1 min-w-0 px-2 py-1 rounded bg-zinc-950 border border-zinc-700 text-white text-[10px] focus:outline-none focus:border-amber-400"
               />
               <button

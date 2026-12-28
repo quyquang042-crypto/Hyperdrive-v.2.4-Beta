@@ -119,7 +119,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
             data-testid="app-version-badge"
             className="px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-400/40 text-amber-300 font-mono-tabular text-[10px] font-bold shrink-0"
           >
-            v2.4.0 Beta
+            v2.4.1 Beta
           </span>
           <span aria-hidden="true" className="hidden sm:inline shrink-0">·</span>
           <span
@@ -402,7 +402,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
         <span>
           WASD Drive · Space Handbrake · Shift/N Nitro · C Camera · F Exit/Enter Car · R Reset · Esc Pause
         </span>
-        <span className="hidden sm:inline text-zinc-500">v2.4.0 Beta</span>
+        <span className="hidden sm:inline text-zinc-500">v2.4.1 Beta</span>
       </div>
     </div>
   );

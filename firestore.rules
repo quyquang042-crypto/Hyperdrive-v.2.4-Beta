@@ -148,6 +148,10 @@ service cloud.firestore {
         'adminUnlocked',
         'grantedAdmin',
         'hyperdriverX14Unlocked',
+        'numericId',
+        'emailVerified',
+        'online',
+        'lastSeenAt',
         'lastLoginAt',
         'createdAt',
         'updatedAt'
@@ -209,8 +213,43 @@ service cloud.firestore {
         )
       )) &&
       d.hyperdriverX14Unlocked is bool &&
+      (!('numericId' in d) || (
+        d.numericId is string &&
+        d.numericId.matches('^[1-9][0-9]{9}$') &&
+        (d.numericId != '1234567890' || isAuthorizedAdminEmail())
+      )) &&
+      (!('emailVerified' in d) || (
+        d.emailVerified is bool &&
+        d.emailVerified == request.auth.token.email_verified
+      )) &&
+      (!('online' in d) || d.online is bool) &&
+      (!('lastSeenAt' in d) || d.lastSeenAt is timestamp) &&
       (!('lastLoginAt' in d) || d.lastLoginAt is timestamp) &&
       d.createdAt is timestamp &&
+      d.updatedAt is timestamp &&
+      d.updatedAt == request.time;
+    }
+
+    function validOwnerPresenceUpdate() {
+      let d = request.resource.data;
+      return d.diff(resource.data).affectedKeys().hasOnly([
+        'online',
+        'lastSeenAt',
+        'emailVerified',
+        'numericId',
+        'updatedAt'
+      ]) &&
+      (!('online' in d) || d.online is bool) &&
+      (!('lastSeenAt' in d) || d.lastSeenAt is timestamp) &&
+      (!('emailVerified' in d) || (
+        d.emailVerified is bool &&
+        d.emailVerified == request.auth.token.email_verified
+      )) &&
+      (!('numericId' in d) || (
+        d.numericId is string &&
+        d.numericId.matches('^[1-9][0-9]{9}$') &&
+        (d.numericId != '1234567890' || isAuthorizedAdminEmail())
+      )) &&
       d.updatedAt is timestamp &&
       d.updatedAt == request.time;
     }
@@ -319,6 +358,9 @@ service cloud.firestore {
         validUserProfile(userId) &&
         request.resource.data.uid == resource.data.uid &&
         request.resource.data.createdAt == resource.data.createdAt
+      ) || (
+        isOwner(userId) &&
+        validOwnerPresenceUpdate()
       ) || (
         isAuthorizedAdminEmail() &&
         validAdminGiftUpdate()

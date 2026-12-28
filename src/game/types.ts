@@ -260,6 +260,8 @@ export interface ControlSettings {
 
 export type DynamicQualityMode = 'high_performance' | 'balanced' | 'performance';
 export type SpaceGraphicsQuality = 'low' | 'medium' | 'high';
+export type ShaderPreset = 'natural' | 'cinematic' | 'vivid' | 'cyberpunk' | 'noir';
+export type AnisotropicLevel = 'off' | '4x' | '8x' | '16x';
 
 export interface PerformanceSettings {
   preset: GraphicsPreset;
@@ -275,6 +277,12 @@ export interface PerformanceSettings {
   spaceGraphicsQuality: SpaceGraphicsQuality;
   reduceVisualEffects: boolean;
   pedestrianDensity?: number; // 0 to 1.0
+  bloomIntensity?: number; // 0 to 1.5
+  shaderPreset?: ShaderPreset;
+  volumetricRays?: boolean;
+  chromaticAberration?: boolean;
+  sharpeningLevel?: number; // 0 to 1.0
+  anisotropicFiltering?: AnisotropicLevel;
 }
 
 export type SpeedUnitMode = 'auto' | 'kmh' | 'kms';

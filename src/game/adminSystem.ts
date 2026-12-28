@@ -52,10 +52,54 @@ export const SECRET_CODE_HYPERDRIVER = 'HyperDriver14Days';
 
 export const GRANTED_ADMINS_STORAGE_KEY = 'hyperdrive_granted_admins_v1';
 
+export const ADMIN_NUMERIC_ID = '1234567890';
+
 export function isAuthorizedAdminEmail(email?: string | null): boolean {
   if (!email) return false;
   const normalized = email.trim().toLowerCase();
   return (AUTHORIZED_ADMIN_EMAILS as readonly string[]).includes(normalized);
+}
+
+export function isValidNumericPlayerId(id?: string | null): boolean {
+  if (typeof id !== 'string') return false;
+  return /^[1-9]\d{9}$/.test(id.trim());
+}
+
+export function generateRandomNumericPlayerId(existingIds?: Set<string>): string {
+  for (let attempt = 0; attempt < 64; attempt++) {
+    const val = 1_000_000_000 + Math.floor(Math.random() * 9_000_000_000);
+    const candidate = String(val);
+    if (candidate === ADMIN_NUMERIC_ID) continue;
+    if (existingIds && existingIds.has(candidate)) continue;
+    return candidate;
+  }
+  const fallback = String(1_000_000_000 + ((Date.now() % 8_999_999_999) + 1));
+  return fallback === ADMIN_NUMERIC_ID ? '9876543211' : fallback;
+}
+
+export function resolveNumericPlayerId(
+  email?: string | null,
+  emailVerified = false,
+  storedNumericId?: string | null,
+  existingIds?: Set<string>,
+): string {
+  if (Boolean(emailVerified) && isAuthorizedAdminEmail(email)) {
+    return ADMIN_NUMERIC_ID;
+  }
+  const cleanStored = (storedNumericId ?? '').trim();
+  if (isValidNumericPlayerId(cleanStored) && cleanStored !== ADMIN_NUMERIC_ID) {
+    return cleanStored;
+  }
+  return generateRandomNumericPlayerId(existingIds);
+}
+
+export function shouldResetDataOnAccountSwitch(
+  prevWasAdmin: boolean,
+  nextIsAdmin: boolean,
+): boolean {
+  // Admin -> Regular (or signing out from Admin) must clear Admin local progress.
+  // Admin -> Admin preserves data.
+  return prevWasAdmin && !nextIsAdmin;
 }
 
 function normalizePlayerNameKey(name?: string | null): string {

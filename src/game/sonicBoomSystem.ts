@@ -166,14 +166,15 @@ export function evaluateSonicMilestones(
     lastBoomTimestampMs = nowMs;
   }
 
-  // Compute approaching distant air barrier for the next armed milestone ahead
+  // Compute approaching distant air barrier for milestones above Mach 1 (1,235 km/h)
   let approachingMilestoneKmh: number | null = null;
   let approachProgress = 0;
   if (enabled) {
     for (let i = 0; i < SONIC_MILESTONES_KMH.length; i++) {
       if (!nextArmed[i]) continue;
       const m = SONIC_MILESTONES_KMH[i];
-      const startKmh = m === 1235 ? 920 : m * 0.78;
+      if (m <= 1235) continue;
+      const startKmh = m * 0.78;
       if (safeSpeed >= startKmh && safeSpeed < m) {
         approachingMilestoneKmh = m;
         approachProgress = Math.max(0, Math.min(1, (safeSpeed - startKmh) / Math.max(1, m - startKmh)));

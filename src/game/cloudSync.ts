@@ -4,6 +4,7 @@ import {
   GoogleAuthProvider,
   linkWithCredential,
   reauthenticateWithCredential,
+  reload,
   sendEmailVerification,
   sendPasswordResetEmail,
   signInWithCredential,
@@ -35,6 +36,7 @@ import {
   handleFirestoreError,
   OperationType,
 } from '../firebase';
+import { resolveNumericPlayerId } from './adminSystem';
 import { sanitizeAvatarDataUrl } from './avatarEditor';
 import { AvatarId, GraphicsPreset, MapId, ThemeId, VehicleStyleId } from './types';
 
@@ -128,6 +130,10 @@ export interface CloudUserProfileData {
   adminUnlocked: boolean;
   grantedAdmin?: boolean;
   hyperdriverX14Unlocked: boolean;
+  numericId?: string;
+  emailVerified?: boolean;
+  online?: boolean;
+  lastSeenAt?: unknown;
   lastLoginAt?: unknown;
   createdAt?: unknown;
   updatedAt?: unknown;
@@ -279,6 +285,8 @@ export interface UserProfilePayloadInput {
   activeTheme?: string;
   adminUnlocked: boolean;
   hyperdriverX14Unlocked: boolean;
+  numericId?: string;
+  emailVerified?: boolean;
 }
 
 export function buildUserProfilePayload(
@@ -660,7 +668,7 @@ export async function registerWithEmail(
   email: string,
   password: string,
   displayName: string,
-): Promise<User> {
+): Promise<{ user: User; verificationSent: boolean }> {
   const cleanEmail = email.trim();
   if (!isValidEmailFormat(cleanEmail)) {
     throw new Error('auth/invalid-email');
@@ -677,7 +685,14 @@ export async function registerWithEmail(
       // non-fatal; Firestore profile stores displayName as well
     }
   }
-  return result.user;
+  let verificationSent = false;
+  try {
+    await sendEmailVerification(result.user);
+    verificationSent = true;
+  } catch {
+    verificationSent = false;
+  }
+  return { user: result.user, verificationSent };
 }
 
 export async function sendPasswordReset(email: string): Promise<void> {
@@ -694,6 +709,51 @@ export async function sendAccountVerificationEmail(): Promise<void> {
     throw new Error('auth/user-not-found');
   }
   await sendEmailVerification(currentUser);
+}
+
+export async function reloadAndCheckEmailVerified(): Promise<boolean> {
+  const currentUser = auth.currentUser;
+  if (!currentUser) return false;
+  await reload(currentUser);
+  if (currentUser.emailVerified) {
+    try {
+      await currentUser.getIdToken(true);
+    } catch {
+      // ignore token refresh failure
+    }
+  }
+  return Boolean(currentUser.emailVerified);
+}
+
+let lastPresenceWriteMs = 0;
+
+export async function heartbeatUserPresence(
+  uid: string,
+  online = true,
+  force = false,
+  numericId?: string,
+  emailVerified?: boolean,
+): Promise<void> {
+  const now = Date.now();
+  if (!force && online && now - lastPresenceWriteMs < 60_000) return;
+  lastPresenceWriteMs = now;
+  const docRef = doc(db, 'users', uid);
+  try {
+    const patch: Record<string, unknown> = {
+      online: Boolean(online),
+      lastSeenAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    };
+    if (typeof emailVerified === 'boolean') {
+      patch.emailVerified = emailVerified;
+    }
+    if (numericId && /^[1-9]\d{9}$/.test(numericId)) {
+      patch.numericId = numericId;
+    }
+    await updateDoc(docRef, patch);
+  } catch {
+    // non-fatal best-effort presence update
+  }
 }
 
 export function hasPasswordProvider(user: User | null | undefined): boolean {
@@ -885,6 +945,16 @@ export async function saveCloudProfile(
           ? sanitized.customAvatarDataUrl
           : sanitizeAvatarDataUrl(existingData?.customAvatarDataUrl);
 
+    const resolvedEmailVerified =
+      auth.currentUser && auth.currentUser.uid === uid
+        ? Boolean(auth.currentUser.emailVerified)
+        : Boolean(input.emailVerified ?? existingData?.emailVerified);
+    const resolvedNumericId = resolveNumericPlayerId(
+      sanitized.email || sanitizeEmail(existingData?.email),
+      resolvedEmailVerified,
+      input.numericId || existingData?.numericId,
+    );
+
     const merged: CloudUserProfileData = {
       ...sanitized,
       bio: sanitized.bio !== undefined ? sanitized.bio : sanitizeBio(existingData?.bio),
@@ -908,6 +978,10 @@ export async function saveCloudProfile(
           existingData?.hyperdriverX14Unlocked ||
           mergedUnlocked.includes('hyperdriver_x14'),
       ),
+      numericId: resolvedNumericId,
+      emailVerified: resolvedEmailVerified,
+      online: true,
+      lastSeenAt: serverTimestamp(),
       lastLoginAt: serverTimestamp(),
       createdAt: existingData?.createdAt instanceof Timestamp ? existingData.createdAt : serverTimestamp(),
       updatedAt: serverTimestamp(),
@@ -931,7 +1005,8 @@ export async function searchRegisteredUsers(queryStr = ''): Promise<CloudUserPro
       const name = (u.displayName ?? '').toLowerCase();
       const uid = (u.uid ?? '').toLowerCase();
       const email = (u.email ?? '').toLowerCase();
-      return name.includes(needle) || uid.includes(needle) || email.includes(needle);
+      const numId = (u.numericId ?? '').toLowerCase();
+      return name.includes(needle) || uid.includes(needle) || email.includes(needle) || numId.includes(needle);
     });
   } catch (err) {
     handleFirestoreError(err, OperationType.LIST, path);

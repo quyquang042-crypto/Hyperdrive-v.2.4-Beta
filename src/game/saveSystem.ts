@@ -60,6 +60,12 @@ export const DEFAULT_SETTINGS: GameSettings = {
     dynamicQualityMode: 'balanced',
     spaceGraphicsQuality: 'medium',
     reduceVisualEffects: false,
+    bloomIntensity: 0.45,
+    shaderPreset: 'cinematic',
+    volumetricRays: true,
+    chromaticAberration: false,
+    sharpeningLevel: 0.35,
+    anisotropicFiltering: '8x',
   },
   audio: {
     masterVolume: 0.75,
@@ -223,6 +229,35 @@ export function loadSettings(): GameSettings {
       perf.pedestrianDensity = 0.5;
     } else {
       perf.pedestrianDensity = Math.max(0, Math.min(1.0, perf.pedestrianDensity));
+    }
+    if (typeof perf.bloomIntensity !== 'number' || !Number.isFinite(perf.bloomIntensity)) {
+      perf.bloomIntensity = 0.45;
+    } else {
+      perf.bloomIntensity = Math.max(0, Math.min(1.5, perf.bloomIntensity));
+    }
+    if (
+      perf.shaderPreset !== 'natural' &&
+      perf.shaderPreset !== 'cinematic' &&
+      perf.shaderPreset !== 'vivid' &&
+      perf.shaderPreset !== 'cyberpunk' &&
+      perf.shaderPreset !== 'noir'
+    ) {
+      perf.shaderPreset = 'cinematic';
+    }
+    if (typeof perf.volumetricRays !== 'boolean') perf.volumetricRays = true;
+    if (typeof perf.chromaticAberration !== 'boolean') perf.chromaticAberration = false;
+    if (typeof perf.sharpeningLevel !== 'number' || !Number.isFinite(perf.sharpeningLevel)) {
+      perf.sharpeningLevel = 0.35;
+    } else {
+      perf.sharpeningLevel = Math.max(0, Math.min(1.0, perf.sharpeningLevel));
+    }
+    if (
+      perf.anisotropicFiltering !== 'off' &&
+      perf.anisotropicFiltering !== '4x' &&
+      perf.anisotropicFiltering !== '8x' &&
+      perf.anisotropicFiltering !== '16x'
+    ) {
+      perf.anisotropicFiltering = '8x';
     }
     const rawMusic = parsed.audio?.musicStyle;
     const parsedMusicStyle: MusicStyleId =

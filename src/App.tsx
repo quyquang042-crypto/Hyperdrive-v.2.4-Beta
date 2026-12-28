@@ -31,8 +31,10 @@ import {
   formatGoogleAuthError,
   formatPasswordUpdateError,
   hasPasswordProvider,
+  heartbeatUserPresence,
   loadCloudProfile,
   registerWithEmail,
+  reloadAndCheckEmailVerified,
   saveCloudProfile,
   searchRegisteredUsers,
   sendAccountVerificationEmail,
@@ -44,6 +46,7 @@ import {
 } from './game/cloudSync';
 import {
   ADMIN_MAX_SPEED_KMH,
+  ADMIN_NUMERIC_ID,
   createInitialAdminState,
   DEFAULT_VEHICLE_MAX_SPEED_KMH,
   grantLocalAdminName,
@@ -53,6 +56,7 @@ import {
   resolveAdminStateForUser,
   revokeLocalAdminName,
   setAdminModeEnabled,
+  shouldResetDataOnAccountSwitch,
   stackSuperHumanHp,
   validateAndRedeemCode,
 } from './game/adminSystem';
@@ -376,12 +380,13 @@ export default function App() {
   const [authError, setAuthError] = useState<string | null>(null);
   const [cloudStatus, setCloudStatus] = useState<'online' | 'offline' | 'checking' | 'error'>('checking');
   const [cloudProfile, setCloudProfile] = useState<CloudUserProfileData | null>(null);
+  const prevAuthWasAdminRef = useRef<boolean>(false);
 
   const hasAccountPassword = Boolean(
     cloudUser && (hasPasswordProvider(cloudUser) || passwordLinkedUid === cloudUser.uid),
   );
   const needsPasswordSetup = Boolean(
-    cloudUser && cloudUser.email && !hasAccountPassword,
+    cloudUser && cloudUser.email && cloudUser.emailVerified && !hasAccountPassword,
   );
 
   const hyperdriverUnlockedRef = useRef(hyperdriverX14Unlocked);
@@ -470,13 +475,55 @@ export default function App() {
       cloudUserRef.current = u;
 
       let resolvedAdminUnlocked = false;
-      const localGranted = isLocalGrantedAdminName(localProfileRef.current.displayName);
+      const isNextOwnerAdmin = Boolean(u?.emailVerified) && isAuthorizedAdminEmail(u?.email ?? null);
+      const localGranted = !isNextOwnerAdmin && u ? false : isLocalGrantedAdminName(localProfileRef.current.displayName);
+      const willBeAdmin = isNextOwnerAdmin || (Boolean(u) && localGranted);
+
+      // Admin -> Regular (or Admin sign-out): wipe previous Admin local progress so regular account starts clean.
+      // Admin -> Admin preserves existing data.
+      if (shouldResetDataOnAccountSwitch(prevAuthWasAdminRef.current, willBeAdmin)) {
+        goldRef.current = 0;
+        setGold(0);
+        saveGold(0);
+        totalDistanceRef.current = 0;
+        setTotalDistanceKm(0);
+        saveTotalDistanceKm(0);
+        playtimeSecondsRef.current = 0;
+        setPlaytimeSeconds(0);
+        savePlaytimeSeconds(0);
+        const cleanVeh: VehicleStyleId[] = ['european_hypercar'];
+        unlockedVehiclesRef.current = cleanVeh;
+        setUnlockedVehicles(cleanVeh);
+        saveUnlockedVehicles(cleanVeh);
+        setSelectedVehicleId('european_hypercar');
+        lastUnlockedVehicleRef.current = 'european_hypercar';
+        saveSelectedVehicle('european_hypercar');
+        hyperdriverUnlockedRef.current = false;
+        setHyperdriverX14Unlocked(false);
+        saveHyperdriverX14Unlocked(false);
+        engineRef.current?.setHyperdriverX14Unlocked(false);
+        const cleanShop = ['theme_amber_obsidian'];
+        ownedShopItemsRef.current = cleanShop;
+        setOwnedShopItems(cleanShop);
+        saveOwnedShopItems(cleanShop);
+        engineRef.current?.setOwnedShopItems(cleanShop);
+        setLightSpeedAuthorized(false);
+        lightSpeedAuthorizedRef.current = false;
+        engineRef.current?.setLightSpeedAuthorized(false);
+        engineRef.current?.setInitialPlaytime(0);
+        engineRef.current?.updateVehicleAndCustomization(
+          'european_hypercar',
+          customMap.european_hypercar,
+        );
+      }
+      prevAuthWasAdminRef.current = willBeAdmin;
+
       setAdminState((prev) => {
         const next = resolveAdminStateForUser(
           prev,
           u?.email ?? null,
           Boolean(u?.emailVerified),
-          localGranted,
+          willBeAdmin,
         );
         resolvedAdminUnlocked = next.unlocked;
         engineRef.current?.updateAdminState(next);
@@ -500,6 +547,7 @@ export default function App() {
           if (active) engineRef.current?.setAuthIdToken(token);
         })
         .catch(() => {});
+      void heartbeatUserPresence(u.uid, true, true, undefined, Boolean(u.emailVerified));
       try {
         const flushed = await flushPendingCloudSync(u.uid).catch(() => null);
         const remote = flushed ?? (await loadCloudProfile(u.uid));
@@ -636,8 +684,16 @@ export default function App() {
     };
     window.addEventListener('online', handleOnline);
 
+    const presenceInterval = window.setInterval(() => {
+      const cu = cloudUserRef.current;
+      if (cu && cu.emailVerified && document.visibilityState === 'visible') {
+        void heartbeatUserPresence(cu.uid, true, false, undefined, true);
+      }
+    }, 90_000);
+
     return () => {
       active = false;
+      window.clearInterval(presenceInterval);
       unsub();
       window.removeEventListener('online', handleOnline);
     };
@@ -1044,6 +1100,10 @@ export default function App() {
     setAuthBusy(true);
     setAuthError(null);
     try {
+      const cu = cloudUserRef.current;
+      if (cu) {
+        await heartbeatUserPresence(cu.uid, false, true).catch(() => {});
+      }
       await signOutGoogle();
     } catch (err) {
       setAuthError(err instanceof Error ? err.message : 'Sign-Out failed.');
@@ -1241,11 +1301,24 @@ export default function App() {
       setAuthError(null);
       try {
         if (isRegister) {
-          await registerWithEmail(email, password, displayName);
-        } else {
-          await signInWithEmail(email, password);
+          const { user: newUser } = await registerWithEmail(email, password, displayName);
+          handleUpdateLocalProfile(displayName, avatarId);
+          setCloudUser(newUser);
+          cloudUserRef.current = newUser;
+          // Keep AuthModal open on the Gmail verification gate until the player clicks the real email link.
+          setShowStartupAuth(true);
+          return true;
         }
+        const signedIn = await signInWithEmail(email, password);
         handleUpdateLocalProfile(displayName, avatarId);
+        setCloudUser(signedIn);
+        cloudUserRef.current = signedIn;
+        if (!signedIn.emailVerified) {
+          // Send a fresh verification email when unverified account tries to sign in
+          void sendAccountVerificationEmail().catch(() => {});
+          setShowStartupAuth(true);
+          return true;
+        }
         setShowStartupAuth(false);
         return true;
       } catch (err) {
@@ -1288,10 +1361,46 @@ export default function App() {
       await sendAccountVerificationEmail();
       return {
         ok: true,
-        message: 'Đã gửi email xác thực tới Gmail của bạn. Hãy bấm liên kết trong hộp thư (kể cả Spam) rồi đăng nhập lại.',
+        message:
+          'Đã gửi email xác minh thật tới Gmail của bạn! Vui lòng mở Gmail (kiểm tra cả Hộp thư chính, Thư rác / Spam và mục Cập nhật / Quảng cáo) rồi bấm liên kết xác minh.',
       };
     } catch (err) {
       return { ok: false, message: formatEmailAuthError(err) };
+    }
+  }, []);
+
+  const handleCheckEmailVerified = useCallback(async (): Promise<{
+    verified: boolean;
+    message: string;
+  }> => {
+    try {
+      const ok = await reloadAndCheckEmailVerified();
+      if (ok && auth.currentUser) {
+        const refreshed = auth.currentUser;
+        setCloudUser(refreshed);
+        cloudUserRef.current = refreshed;
+        prevAuthWasAdminRef.current = isAuthorizedAdminEmail(refreshed.email);
+        setAdminState((prev) => {
+          const next = resolveAdminStateForUser(
+            prev,
+            refreshed.email ?? null,
+            true,
+            isLocalGrantedAdminName(localProfileRef.current.displayName),
+          );
+          engineRef.current?.updateAdminState(next);
+          return next;
+        });
+        void heartbeatUserPresence(refreshed.uid, true, true, undefined, true);
+        setShowStartupAuth(false);
+        return { verified: true, message: 'Xác minh Gmail thành công! Đang vào game...' };
+      }
+      return {
+        verified: false,
+        message:
+          'Hệ thống chưa nhận được xác nhận. Hãy đảm bảo bạn đã bấm vào đường dẫn trong email từ Firebase rồi thử kiểm tra lại.',
+      };
+    } catch (err) {
+      return { verified: false, message: formatEmailAuthError(err) };
     }
   }, []);
 
@@ -1301,7 +1410,8 @@ export default function App() {
         await sendPasswordReset(email);
         return {
           ok: true,
-          message: 'Đã gửi email đặt lại mật khẩu. Vui lòng kiểm tra hộp thư (kể cả Spam).',
+          message:
+            'Đã gửi yêu cầu đặt lại mật khẩu tới Gmail! Lưu ý: Firebase bảo mật không tiết lộ tài khoản tồn tại — hãy kiểm tra đúng địa chỉ Gmail, mở cả mục Thư rác / Spam / Quảng cáo, và đợi 1–2 phút nếu mới bấm gửi lại.',
         };
       } catch (err) {
         return { ok: false, message: formatEmailAuthError(err) };
@@ -2425,6 +2535,7 @@ export default function App() {
           customAvatarDataUrl={localProfile.customAvatarDataUrl}
           playtimeSeconds={playtimeSeconds}
           uid={cloudUser?.uid ?? null}
+          numericId={adminState.unlocked ? ADMIN_NUMERIC_ID : cloudProfile?.numericId ?? null}
           email={cloudUser?.email ?? null}
           gold={gold}
           totalDistanceKm={totalDistanceKm}
@@ -2454,6 +2565,7 @@ export default function App() {
           currentMapId={selectedMapId}
           playerX={hud.playerX}
           playerZ={hud.playerZ}
+          playerHeading={hud.playerHeading}
           onSelectMap={handleSelectMap}
           onTeleport={handleTeleportZone}
           onClose={handleCloseSubModal}
@@ -2629,6 +2741,9 @@ export default function App() {
           onSaveProfileAndContinue={handleAuthSkipGuest}
           onSignInEmail={handleAuthSignInEmail}
           onResetPassword={handleResetPassword}
+          onSendVerificationEmail={handleSendVerificationEmail}
+          onCheckEmailVerified={handleCheckEmailVerified}
+          onSignOut={handleSignOutGoogle}
           onSkipGuest={handleAuthSkipGuest}
           onClearAuthError={handleClearAuthError}
         />

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Award, CarFront, Check, Clock, Coins, Eye, EyeOff, ImagePlus, KeyRound, Lock, LogOut, Mail, Route, ShoppingBag, User as UserIcon, X } from 'lucide-react';
+import { Award, CarFront, Check, Clock, Coins, Copy, Eye, EyeOff, ImagePlus, KeyRound, Lock, LogOut, Mail, Route, ShoppingBag, User as UserIcon, X } from 'lucide-react';
 import { evaluateMilestoneBadges, getAchievementState } from '../game/achievements';
 import { AVATARS } from '../game/shopData';
 import { AvatarId, VehicleStyleId } from '../game/types';
@@ -14,6 +14,7 @@ interface ProfileModalProps {
   customAvatarDataUrl?: string | null;
   playtimeSeconds?: number;
   uid: string | null;
+  numericId?: string | null;
   email: string | null;
   gold: number;
   totalDistanceKm: number;
@@ -61,6 +62,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
   customAvatarDataUrl = null,
   playtimeSeconds = 0,
   uid,
+  numericId = null,
   email,
   gold,
   totalDistanceKm,
@@ -94,7 +96,19 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
   const [pwBusy, setPwBusy] = useState(false);
   const [pwStatus, setPwStatus] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [linkedOverride, setLinkedOverride] = useState(false);
+  const [idCopied, setIdCopied] = useState(false);
   const effectiveHasPassword = hasPasswordLinked || linkedOverride;
+  const displayNumericId = viewerIsAdmin ? '1234567890' : numericId || uid || 'OFFLINE-GUEST';
+
+  const handleCopyId = async () => {
+    try {
+      await navigator.clipboard.writeText(displayNumericId);
+    } catch {
+      // fallback silently
+    }
+    setIdCopied(true);
+    window.setTimeout(() => setIdCopied(false), 1800);
+  };
 
   const currentAvatar = AVATARS.find((a) => a.id === avatarId) ?? AVATARS[0];
   const rosterSource = viewerIsAdmin ? VEHICLE_LIST : PUBLIC_VEHICLES;
@@ -248,9 +262,21 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                 ) : (
                   <p className="text-[11px] text-zinc-500 italic mt-0.5">Chưa có tiểu sử</p>
                 )}
-                <div className="text-[10.5px] font-mono-tabular text-zinc-400 mt-0.5 truncate">
-                  ID: {uid ? uid : 'OFFLINE-GUEST'}
-                </div>
+                <button
+                  type="button"
+                  data-testid="profile-copy-id-btn"
+                  onClick={() => void handleCopyId()}
+                  title="Bấm để sao chép ID người chơi"
+                  className="text-[10.5px] font-mono-tabular text-cyan-300 hover:text-cyan-200 mt-0.5 inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-zinc-900 border border-zinc-700 hover:border-cyan-400/60 cursor-pointer"
+                >
+                  <span>ID: {displayNumericId}</span>
+                  {idCopied ? (
+                    <Check className="w-3 h-3 text-emerald-400" />
+                  ) : (
+                    <Copy className="w-3 h-3 text-zinc-400" />
+                  )}
+                  {idCopied && <span className="text-[9.5px] text-emerald-400 font-sans font-semibold">Đã copy</span>}
+                </button>
                 {viewerIsAdmin && email && (
                   <div
                     data-testid="profile-admin-email"
@@ -629,7 +655,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
 
             <div className="pt-2 border-t border-zinc-800/80">
               <div className="text-[10.5px] font-semibold uppercase tracking-wider text-zinc-400 mb-2">
-                Huy hiệu cột mốc v2.4.0 ({milestoneBadges.filter((b) => b.unlocked).length}/{milestoneBadges.length})
+                Huy hiệu cột mốc v2.4.1 ({milestoneBadges.filter((b) => b.unlocked).length}/{milestoneBadges.length})
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5" data-testid="profile-milestone-badges">
                 {milestoneBadges.map((b) => (

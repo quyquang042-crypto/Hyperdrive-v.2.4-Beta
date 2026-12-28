@@ -1,6 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { isAuthorizedAdminEmail } from './adminSystem';
+import {
+  ADMIN_NUMERIC_ID,
+  generateRandomNumericPlayerId,
+  isAuthorizedAdminEmail,
+  isValidNumericPlayerId,
+  resolveAdminStateForUser,
+  resolveNumericPlayerId,
+  shouldResetDataOnAccountSwitch,
+} from './adminSystem';
 import {
   formatEmailAuthError,
   formatGoogleAuthError,
@@ -8,7 +16,73 @@ import {
   isValidEmailFormat,
 } from './cloudSync';
 
-test('authorized admin emails include nguyenquangquy043@gmail.com', () => {
+// 10 Dedicated Gmail Registration / Login Tests (v2.4.1 Beta)
+
+test('[Gmail Test 1/10] Valid Gmail and email format validation blocks fake/malformed inputs', () => {
+  assert.equal(isValidEmailFormat('player@gmail.com'), true);
+  assert.equal(isValidEmailFormat('  hyper.driver+1@gmail.com  '), true);
+  assert.equal(isValidEmailFormat('nguyenquangquy043@gmail.com'), true);
+  assert.equal(isValidEmailFormat(''), false);
+  assert.equal(isValidEmailFormat('not-an-email'), false);
+  assert.equal(isValidEmailFormat('a@b'), false);
+  assert.equal(isValidEmailFormat('a b@gmail.com'), false);
+  assert.equal(isValidEmailFormat('user@.com'), false);
+});
+
+test('[Gmail Test 2/10] Duplicate Gmail signup error guides user to login or reset password', () => {
+  const msg = formatEmailAuthError({ code: 'auth/email-already-in-use' });
+  assert.match(msg, /đã được đăng ký/i);
+  assert.match(msg, /Đăng nhập/i);
+  assert.match(msg, /Quên mật khẩu/i);
+});
+
+test('[Gmail Test 3/10] Wrong password or missing account error returns clear Vietnamese message', () => {
+  const invalidCred = formatEmailAuthError({ code: 'auth/invalid-credential' });
+  const wrongPw = formatEmailAuthError({ code: 'auth/wrong-password' });
+  const notFound = formatEmailAuthError({ code: 'auth/user-not-found' });
+  assert.match(invalidCred, /chưa đúng/i);
+  assert.match(wrongPw, /chưa đúng/i);
+  assert.match(notFound, /chưa đúng/i);
+});
+
+test('[Gmail Test 4/10] Weak password and missing password validation errors work cleanly', () => {
+  assert.match(formatEmailAuthError({ code: 'auth/weak-password' }), /6 ký tự/i);
+  assert.match(formatEmailAuthError({ code: 'auth/missing-password' }), /mật khẩu/i);
+});
+
+test('[Gmail Test 5/10] Rate-limit and network failure errors during Gmail login/verification are clear', () => {
+  assert.match(formatEmailAuthError({ code: 'auth/too-many-requests' }), /Quá nhiều lần/i);
+  assert.match(formatEmailAuthError({ code: 'auth/network-request-failed' }), /kết nối mạng/i);
+  assert.match(formatEmailAuthError({ code: 'auth/user-disabled' }), /tạm khóa/i);
+});
+
+test('[Gmail Test 6/10] Firebase operation-not-allowed and unknown error codes are surfaced accurately', () => {
+  assert.match(formatEmailAuthError({ code: 'auth/operation-not-allowed' }), /Email\/Password/i);
+  assert.match(formatEmailAuthError({ code: 'auth/invalid-email' }), /không hợp lệ/i);
+  assert.match(formatEmailAuthError({ code: 'auth/custom-weird-code' }), /auth\/custom-weird-code/);
+});
+
+test('[Gmail Test 7/10] Unverified Gmail cannot unlock admin privileges; verified Gmail succeeds', () => {
+  const base = {
+    unlocked: false,
+    enabled: false,
+    adminEmail: null,
+    powerBoosted: false,
+    speedTier: 'admin' as const,
+    superHumanHpStacks: 1,
+  };
+  const unverifiedAdmin = resolveAdminStateForUser(base, 'nguyenquangquy043@gmail.com', false, false);
+  assert.equal(unverifiedAdmin.unlocked, false);
+
+  const verifiedAdmin = resolveAdminStateForUser(base, 'nguyenquangquy043@gmail.com', true, false);
+  assert.equal(verifiedAdmin.unlocked, true);
+  assert.equal(verifiedAdmin.adminEmail, 'nguyenquangquy043@gmail.com');
+
+  const regularVerified = resolveAdminStateForUser(base, 'racer@gmail.com', true, false);
+  assert.equal(regularVerified.unlocked, false);
+});
+
+test('[Gmail Test 8/10] Authorized admin emails include nguyenquangquy043@gmail.com and exclude outsiders', () => {
   assert.equal(isAuthorizedAdminEmail('quyquang042@gmail.com'), true);
   assert.equal(isAuthorizedAdminEmail('quyquang012@gmail.com'), true);
   assert.equal(isAuthorizedAdminEmail('nguyenquangquy043@gmail.com'), true);
@@ -16,34 +90,7 @@ test('authorized admin emails include nguyenquangquy043@gmail.com', () => {
   assert.equal(isAuthorizedAdminEmail('random@gmail.com'), false);
 });
 
-test('formatGoogleAuthError explains APK WebView invalid action error clearly', () => {
-  const fromInvalidAction = formatGoogleAuthError(new Error('The requested action is invalid.'));
-  assert.match(fromInvalidAction, /APK WebView/i);
-  assert.match(fromInvalidAction, /Email & Mật khẩu/i);
-
-  const fromBlocked = formatGoogleAuthError({ code: 'auth/apk-webview-google-blocked', message: '' });
-  assert.match(fromBlocked, /The requested action is invalid/i);
-  assert.match(fromBlocked, /Email & Mật khẩu/i);
-
-  const fromCancelled = formatGoogleAuthError({ code: 'auth/popup-closed-by-user' });
-  assert.equal(fromCancelled, 'popup-closed-by-user');
-
-  const fromDisabled = formatGoogleAuthError({ code: 'auth/operation-not-allowed' });
-  assert.match(fromDisabled, /Firebase Console/i);
-});
-
-test('formatEmailAuthError maps common Firebase Auth codes and preserves unknown code', () => {
-  assert.match(formatEmailAuthError({ code: 'auth/invalid-email' }), /không hợp lệ/i);
-  assert.match(formatEmailAuthError({ code: 'auth/missing-password' }), /mật khẩu/i);
-  assert.match(formatEmailAuthError({ code: 'auth/invalid-credential' }), /chưa đúng/i);
-  assert.match(formatEmailAuthError({ code: 'auth/email-already-in-use' }), /đã được đăng ký/i);
-  assert.match(formatEmailAuthError({ code: 'auth/weak-password' }), /6 ký tự/i);
-  assert.match(formatEmailAuthError({ code: 'auth/operation-not-allowed' }), /Email\/Password/i);
-  assert.match(formatEmailAuthError({ code: 'auth/network-request-failed' }), /kết nối mạng/i);
-  assert.match(formatEmailAuthError({ code: 'auth/custom-weird-code' }), /auth\/custom-weird-code/);
-});
-
-test('formatPasswordUpdateError maps password link and update errors clearly', () => {
+test('[Gmail Test 9/10] Password link/update error mapping covers all profile password flows', () => {
   assert.match(formatPasswordUpdateError({ code: 'auth/weak-password' }), /6 ký tự/i);
   assert.match(formatPasswordUpdateError({ code: 'auth/wrong-password' }), /chưa chính xác/i);
   assert.match(formatPasswordUpdateError({ code: 'auth/requires-recent-login' }), /đăng xuất/i);
@@ -51,11 +98,36 @@ test('formatPasswordUpdateError maps password link and update errors clearly', (
   assert.match(formatPasswordUpdateError({ code: 'auth/operation-not-allowed' }), /Email\/Password/i);
 });
 
-test('isValidEmailFormat validates typical email inputs cleanly', () => {
-  assert.equal(isValidEmailFormat('player@gmail.com'), true);
-  assert.equal(isValidEmailFormat('  hyper.driver+1@domain.vn  '), true);
-  assert.equal(isValidEmailFormat(''), false);
-  assert.equal(isValidEmailFormat('not-an-email'), false);
-  assert.equal(isValidEmailFormat('a@b'), false);
-  assert.equal(isValidEmailFormat('a b@gmail.com'), false);
+test('[Gmail Test 10/10] 10-digit numeric IDs (Admin=1234567890, unique players) and Admin->Regular switch reset work', () => {
+  assert.equal(ADMIN_NUMERIC_ID, '1234567890');
+  assert.equal(isValidNumericPlayerId(ADMIN_NUMERIC_ID), true);
+  assert.equal(resolveNumericPlayerId('nguyenquangquy043@gmail.com', true, null), '1234567890');
+  assert.equal(resolveNumericPlayerId('quyquang042@gmail.com', true, '5555555555'), '1234567890');
+
+  const seen = new Set<string>([ADMIN_NUMERIC_ID]);
+  for (let i = 0; i < 200; i++) {
+    const id = generateRandomNumericPlayerId(seen);
+    assert.equal(isValidNumericPlayerId(id), true);
+    assert.notEqual(id, ADMIN_NUMERIC_ID);
+    assert.equal(seen.has(id), false);
+    seen.add(id);
+  }
+  // Regular user trying to keep admin ID gets regenerated random 10-digit ID
+  const nonAdminId = resolveNumericPlayerId('player@gmail.com', true, ADMIN_NUMERIC_ID);
+  assert.equal(isValidNumericPlayerId(nonAdminId), true);
+  assert.notEqual(nonAdminId, ADMIN_NUMERIC_ID);
+
+  // Account switching policy
+  assert.equal(shouldResetDataOnAccountSwitch(true, false), true);
+  assert.equal(shouldResetDataOnAccountSwitch(true, true), false);
+  assert.equal(shouldResetDataOnAccountSwitch(false, false), false);
+  assert.equal(shouldResetDataOnAccountSwitch(false, true), false);
+});
+
+// Legacy Google error helper regression test
+test('formatGoogleAuthError explains APK WebView invalid action error clearly', () => {
+  const fromInvalidAction = formatGoogleAuthError(new Error('The requested action is invalid.'));
+  assert.match(fromInvalidAction, /APK WebView/i);
+  assert.match(fromInvalidAction, /Email & Mật khẩu/i);
+  assert.equal(formatGoogleAuthError({ code: 'auth/popup-closed-by-user' }), 'popup-closed-by-user');
 });

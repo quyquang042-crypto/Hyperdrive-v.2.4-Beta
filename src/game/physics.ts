@@ -571,10 +571,11 @@ export function stepVehiclePhysics(
     }
 
     const absFwd = Math.abs(forwardSpeed);
-    const steerSign = forwardSpeed >= -0.2 ? 1 : -1;
     const lowSpeedAuthority = Math.min(1, absFwd / 6.0);
     const downforceGripBonus = 1 + (absFwd / 111.11) * spec.downforceCoeff * 0.35;
 
+    // When reversing (forwardSpeed < 0), rawYawRate naturally negates so steering left swings the nose right
+    // and steering right swings the nose left (matching real Ackermann car dynamics).
     const rawYawRate =
       (forwardSpeed / spec.wheelBase) *
       Math.tan(steerAngle) *
@@ -585,7 +586,7 @@ export function stepVehiclePhysics(
     const airControlMult = grounded ? 1.0 : 0.12;
     const yawResponse = (driftHeld ? 8.2 : 9.0) * effectiveGrip * airControlMult;
     angularVelocity +=
-      (desiredYawRate * steerSign * lowSpeedAuthority - angularVelocity) *
+      (desiredYawRate * lowSpeedAuthority - angularVelocity) *
       Math.min(1, yawResponse * subDt);
     heading += angularVelocity * subDt;
 

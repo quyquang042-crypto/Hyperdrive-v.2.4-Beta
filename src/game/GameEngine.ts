@@ -753,17 +753,42 @@ export class GameEngine {
       this.settings.performance.reduceVisualEffects,
     );
     this.cameraCtrl.setCameraEffectsEnabled(this.settings.gameplay.cameraEffectsEnabled);
-    this.world.setTextureAnisotropy(
-      isUltra ? 16 : isSuperOpt ? 1 : preset === 'high' ? 8 : 4,
-    );
+    const anisoSetting = this.settings.performance.anisotropicFiltering ?? (isUltra ? '16x' : preset === 'high' ? '8x' : '4x');
+    const anisoNum =
+      isSuperOpt || anisoSetting === 'off'
+        ? 1
+        : anisoSetting === '16x'
+          ? 16
+          : anisoSetting === '8x'
+            ? 8
+            : 4;
+    this.world.setTextureAnisotropy(anisoNum);
     this.carHandles?.setUltraPbr(isUltra, qualityScale);
+    const bloomVal = this.settings.performance.bloomIntensity ?? (isUltra ? 0.6 : 0.45);
+    const sharpenVal = this.settings.performance.sharpeningLevel ?? 0.35;
+    const shaderPreset = this.settings.performance.shaderPreset ?? 'cinematic';
+    const postFxWanted =
+      !isSuperOpt &&
+      (isUltra ||
+        preset === 'high' ||
+        (preset === 'custom' &&
+          (bloomVal > 0.05 ||
+            sharpenVal > 0.05 ||
+            Boolean(this.settings.performance.chromaticAberration) ||
+            shaderPreset !== 'natural')));
     this.ultraPost.configure({
-      enabled: isUltra && !isSuperOpt,
+      enabled: postFxWanted,
       isSoftwareGl: this.isSoftwareGl,
-      qualityScale,
+      qualityScale: isUltra ? qualityScale : Math.max(0.6, qualityScale * 0.85),
       width: w,
       height: h,
       dpr,
+      bloomIntensity: bloomVal,
+      shaderPreset,
+      volumetricRays: this.settings.performance.volumetricRays !== false,
+      chromaticAberration: Boolean(this.settings.performance.chromaticAberration),
+      sharpeningLevel: sharpenVal,
+      motionBlur: Boolean(this.settings.performance.motionBlur),
     });
   }
 
