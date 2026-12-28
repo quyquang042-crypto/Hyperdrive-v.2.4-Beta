@@ -24,10 +24,8 @@ import {
   CloudUserProfileData,
   computeOverallScore,
   fetchLeaderboard,
-  formatGoogleAuthError,
   LeaderboardSortField,
   loadCloudProfile,
-  signInWithGoogle,
   signOutGoogle,
   sortLeaderboardEntries,
   submitLeaderboardRecord,
@@ -54,6 +52,7 @@ interface CloudLeaderboardModalProps {
   adminEnabled: boolean;
   viewerIsAdmin: boolean;
   onSyncSaveNow: () => Promise<void>;
+  onOpenAuthModal?: () => void;
   onClose: () => void;
 }
 
@@ -97,6 +96,7 @@ export const CloudLeaderboardModal: React.FC<CloudLeaderboardModalProps> = ({
   adminEnabled,
   viewerIsAdmin,
   onSyncSaveNow,
+  onOpenAuthModal,
   onClose,
 }) => {
   const [entries, setEntries] = useState<CloudLeaderboardEntryData[]>([]);
@@ -145,20 +145,11 @@ export const CloudLeaderboardModal: React.FC<CloudLeaderboardModalProps> = ({
     }
   };
 
-  const handleGoogleSignIn = async () => {
-    setBusyAction(true);
-    setErrorMsg(null);
-    setStatusNote(null);
-    try {
-      await signInWithGoogle();
-      setStatusNote('Đã đăng nhập và đồng bộ hồ sơ đám mây.');
-    } catch (err) {
-      const msg = formatGoogleAuthError(err);
-      if (msg !== 'popup-closed-by-user') {
-        setErrorMsg(msg);
-      }
-    } finally {
-      setBusyAction(false);
+  const handleOpenGmailLogin = () => {
+    if (onOpenAuthModal) {
+      onOpenAuthModal();
+    } else {
+      setStatusNote('Vui lòng đăng nhập bằng Gmail ở màn hình chính hoặc Hồ sơ.');
     }
   };
 
@@ -348,15 +339,15 @@ export const CloudLeaderboardModal: React.FC<CloudLeaderboardModalProps> = ({
             ) : (
               <>
                 <div className="flex items-center gap-3">
-                  <div className="w-9 h-9 rounded-lg bg-sky-500/15 border border-sky-500/40 flex items-center justify-center text-sky-300 shrink-0">
+                  <div className="w-9 h-9 rounded-lg bg-amber-500/15 border border-amber-500/40 flex items-center justify-center text-amber-300 shrink-0">
                     <Cloud className="w-5 h-5" />
                   </div>
                   <div>
                     <div className="font-semibold text-zinc-100">
-                      Sign in with Google for Cloud Saves &amp; Top 100 Rankings
+                      Đăng nhập Gmail để lưu đám mây &amp; đua Top 100
                     </div>
                     <div className="text-[11px] text-zinc-400">
-                      Sync your avatar, garage, playtime, and top speed runs across devices.
+                      Đồng bộ avatar, gara, thời gian chơi và kỷ lục tốc độ trên mọi thiết bị.
                     </div>
                   </div>
                 </div>
@@ -364,11 +355,11 @@ export const CloudLeaderboardModal: React.FC<CloudLeaderboardModalProps> = ({
                   type="button"
                   data-testid="cloud-signin-btn"
                   disabled={busyAction}
-                  onClick={handleGoogleSignIn}
-                  className="px-3.5 py-2 rounded-lg bg-sky-500 hover:bg-sky-400 disabled:opacity-50 text-zinc-950 font-bold flex items-center gap-1.5 shrink-0 cursor-pointer"
+                  onClick={handleOpenGmailLogin}
+                  className="px-3.5 py-2 rounded-lg hd-accent-bg hover:brightness-110 disabled:opacity-50 text-zinc-950 font-bold flex items-center gap-1.5 shrink-0 cursor-pointer"
                 >
                   <LogIn className="w-3.5 h-3.5" />
-                  <span>Sign In with Google</span>
+                  <span>Đăng nhập Gmail</span>
                 </button>
               </>
             )}

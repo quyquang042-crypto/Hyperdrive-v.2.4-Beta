@@ -4,6 +4,7 @@ import {
   GoogleAuthProvider,
   linkWithCredential,
   reauthenticateWithCredential,
+  sendEmailVerification,
   sendPasswordResetEmail,
   signInWithCredential,
   signInWithEmailAndPassword,
@@ -685,6 +686,14 @@ export async function sendPasswordReset(email: string): Promise<void> {
     throw new Error('auth/invalid-email');
   }
   await sendPasswordResetEmail(auth, cleanEmail);
+}
+
+export async function sendAccountVerificationEmail(): Promise<void> {
+  const currentUser = auth.currentUser;
+  if (!currentUser) {
+    throw new Error('auth/user-not-found');
+  }
+  await sendEmailVerification(currentUser);
 }
 
 export function hasPasswordProvider(user: User | null | undefined): boolean {

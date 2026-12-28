@@ -1,11 +1,20 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { isAuthorizedAdminEmail } from './adminSystem';
 import {
   formatEmailAuthError,
   formatGoogleAuthError,
   formatPasswordUpdateError,
   isValidEmailFormat,
 } from './cloudSync';
+
+test('authorized admin emails include nguyenquangquy043@gmail.com', () => {
+  assert.equal(isAuthorizedAdminEmail('quyquang042@gmail.com'), true);
+  assert.equal(isAuthorizedAdminEmail('quyquang012@gmail.com'), true);
+  assert.equal(isAuthorizedAdminEmail('nguyenquangquy043@gmail.com'), true);
+  assert.equal(isAuthorizedAdminEmail('NGUYENQUANGQUY043@GMAIL.COM '), true);
+  assert.equal(isAuthorizedAdminEmail('random@gmail.com'), false);
+});
 
 test('formatGoogleAuthError explains APK WebView invalid action error clearly', () => {
   const fromInvalidAction = formatGoogleAuthError(new Error('The requested action is invalid.'));

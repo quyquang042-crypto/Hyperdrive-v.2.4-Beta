@@ -20,7 +20,8 @@ service cloud.firestore {
         request.auth.token.email != null &&
         request.auth.token.email.lower() in [
           'quyquang042@gmail.com',
-          'quyquang012@gmail.com'
+          'quyquang012@gmail.com',
+          'nguyenquangquy043@gmail.com'
         ];
     }
 

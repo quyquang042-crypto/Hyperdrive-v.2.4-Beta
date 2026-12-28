@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Award, CarFront, Check, Clock, Coins, Eye, EyeOff, ImagePlus, KeyRound, Lock, LogIn, LogOut, Mail, Route, ShoppingBag, User as UserIcon, X } from 'lucide-react';
+import { Award, CarFront, Check, Clock, Coins, Eye, EyeOff, ImagePlus, KeyRound, Lock, LogOut, Mail, Route, ShoppingBag, User as UserIcon, X } from 'lucide-react';
 import { evaluateMilestoneBadges, getAchievementState } from '../game/achievements';
 import { AVATARS } from '../game/shopData';
 import { AvatarId, VehicleStyleId } from '../game/types';
@@ -25,9 +25,9 @@ interface ProfileModalProps {
   authBusy: boolean;
   authError?: string | null;
   hasPasswordLinked?: boolean;
+  emailVerified?: boolean;
   onUpdateProfile: (displayName: string, avatarId: AvatarId, bio: string) => void;
   onUpdateCustomAvatar?: (dataUrl: string | null) => void;
-  onSignInGoogle: () => Promise<void>;
   onOpenAuthModal?: () => void;
   onSignOutGoogle: () => Promise<void>;
   onSetAccountPassword?: (
@@ -35,6 +35,7 @@ interface ProfileModalProps {
     currentPassword?: string,
   ) => Promise<{ ok: boolean; mode?: 'linked' | 'updated'; message: string }>;
   onResetPassword?: (email: string) => Promise<{ ok: boolean; message: string }>;
+  onSendVerificationEmail?: () => Promise<{ ok: boolean; message: string }>;
   onOpenShop: () => void;
   onClose: () => void;
 }
@@ -71,13 +72,14 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
   authBusy,
   authError = null,
   hasPasswordLinked = false,
+  emailVerified = false,
   onUpdateProfile,
   onUpdateCustomAvatar,
-  onSignInGoogle,
   onOpenAuthModal,
   onSignOutGoogle,
   onSetAccountPassword,
   onResetPassword,
+  onSendVerificationEmail,
   onOpenShop,
   onClose,
 }) => {
@@ -150,6 +152,18 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
     setPwStatus(null);
     try {
       const res = await onResetPassword(email);
+      setPwStatus({ type: res.ok ? 'ok' : 'err', text: res.message });
+    } finally {
+      setPwBusy(false);
+    }
+  };
+
+  const handleSendVerifyEmail = async () => {
+    if (!onSendVerificationEmail || pwBusy) return;
+    setPwBusy(true);
+    setPwStatus(null);
+    try {
+      const res = await onSendVerificationEmail();
       setPwStatus({ type: res.ok ? 'ok' : 'err', text: res.message });
     } finally {
       setPwBusy(false);
@@ -277,22 +291,12 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                       data-testid="profile-open-email-auth-btn"
                       disabled={authBusy}
                       onClick={onOpenAuthModal}
-                      className="px-3.5 py-1.5 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/70 text-cyan-200 font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                      className="px-3.5 py-1.5 rounded-lg hd-accent-bg hover:brightness-110 text-zinc-950 font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                     >
                       <Mail className="w-3.5 h-3.5" />
-                      <span>Đăng nhập / Đăng ký (Email)</span>
+                      <span>Đăng nhập / Đăng ký (Gmail)</span>
                     </button>
                   )}
-                  <button
-                    type="button"
-                    data-testid="profile-google-signin-btn"
-                    disabled={authBusy}
-                    onClick={() => void onSignInGoogle()}
-                    className="px-3.5 py-1.5 rounded-lg hd-accent-bg hover:brightness-110 text-zinc-950 font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-                  >
-                    <LogIn className="w-3.5 h-3.5" />
-                    <span>Đăng nhập Google</span>
-                  </button>
                 </>
               )}
             </div>
@@ -541,6 +545,16 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                     className="px-3 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-zinc-200 font-semibold text-[11px] cursor-pointer disabled:opacity-50"
                   >
                     Gửi email đặt lại
+                  </button>
+                )}
+                {!emailVerified && onSendVerificationEmail && (
+                  <button
+                    type="button"
+                    disabled={pwBusy}
+                    onClick={() => void handleSendVerifyEmail()}
+                    className="px-3 py-2 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 border border-sky-400/50 text-sky-200 font-semibold text-[11px] cursor-pointer disabled:opacity-50"
+                  >
+                    Xác thực Gmail
                   </button>
                 )}
               </div>

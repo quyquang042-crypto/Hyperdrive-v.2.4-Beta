@@ -4,16 +4,12 @@ import {
   Eye,
   EyeOff,
   KeyRound,
-  LogIn,
   Mail,
   ShieldCheck,
   UserCheck,
   X,
 } from 'lucide-react';
-import {
-  isValidEmailFormat,
-  preloadGoogleSignIn,
-} from '../game/cloudSync';
+import { isValidEmailFormat } from '../game/cloudSync';
 import { AVATARS } from '../game/shopData';
 import { AvatarId } from '../game/types';
 
@@ -46,7 +42,6 @@ interface AuthModalProps {
   authBusy: boolean;
   authError: string | null;
   onSaveProfileAndContinue: (displayName: string, avatarId: AvatarId) => void;
-  onSignInGoogle: (displayName: string, avatarId: AvatarId, safeMode?: boolean) => Promise<void>;
   onSignInEmail?: (
     email: string,
     password: string,
@@ -66,7 +61,6 @@ const AuthModalInner: React.FC<AuthModalProps> = ({
   authBusy,
   authError,
   onSaveProfileAndContinue,
-  onSignInGoogle,
   onSignInEmail,
   onResetPassword,
   onSkipGuest,
@@ -74,7 +68,6 @@ const AuthModalInner: React.FC<AuthModalProps> = ({
 }) => {
   const [nameInput, setNameInput] = useState(initialDisplayName || 'HyperDriver');
   const [avatarId, setAvatarId] = useState<AvatarId>(initialAvatarId || 'helmet_gold');
-  const [methodTab, setMethodTab] = useState<'email' | 'google'>('google');
   const [emailMode, setEmailMode] = useState<'login' | 'register'>('login');
   const [email, setEmail] = useState<string>(() => readEmailDraft());
   const [password, setPassword] = useState('');
@@ -83,10 +76,6 @@ const AuthModalInner: React.FC<AuthModalProps> = ({
   const emailRef = useRef<HTMLInputElement | null>(null);
   const passwordRef = useRef<HTMLInputElement | null>(null);
   const lastSubmittedEmailRef = useRef<string>('');
-
-  useEffect(() => {
-    preloadGoogleSignIn();
-  }, []);
 
   // Defensive sync: if Android WebView IME autofill clears the controlled value after submit/error, restore it.
   useEffect(() => {
@@ -121,7 +110,6 @@ const AuthModalInner: React.FC<AuthModalProps> = ({
     if (authBusy) return;
     setLocalMsg(null);
 
-    // Read directly from DOM ref as fallback for Android WebView IME uncommitted text
     const rawEmail = (email || emailRef.current?.value || readEmailDraft()).trim();
     const rawPassword = password || passwordRef.current?.value || '';
 
@@ -135,13 +123,13 @@ const AuthModalInner: React.FC<AuthModalProps> = ({
     lastSubmittedEmailRef.current = rawEmail;
 
     if (!rawEmail || !rawPassword) {
-      setLocalMsg({ type: 'err', text: 'Vui lòng nhập đầy đủ Email và Mật khẩu.' });
+      setLocalMsg({ type: 'err', text: 'Vui lòng nhập đầy đủ Gmail và Mật khẩu.' });
       return;
     }
     if (!isValidEmailFormat(rawEmail)) {
       setLocalMsg({
         type: 'err',
-        text: 'Địa chỉ email không hợp lệ. Vui lòng nhập đúng định dạng (vd: ten@gmail.com).',
+        text: 'Địa chỉ Gmail không hợp lệ. Vui lòng nhập đúng định dạng (vd: ten@gmail.com).',
       });
       return;
     }
@@ -150,7 +138,6 @@ const AuthModalInner: React.FC<AuthModalProps> = ({
       return;
     }
 
-    // Dismiss virtual keyboard cleanly on Android before network request without clearing field values
     try {
       (document.activeElement as HTMLElement | null)?.blur?.();
     } catch {
@@ -170,7 +157,6 @@ const AuthModalInner: React.FC<AuthModalProps> = ({
         lastSubmittedEmailRef.current = '';
         setPassword('');
       } else {
-        // Guarantee the typed email stays visible after any failed attempt
         setEmail(rawEmail);
         saveEmailDraft(rawEmail);
       }
@@ -182,13 +168,13 @@ const AuthModalInner: React.FC<AuthModalProps> = ({
     setLocalMsg(null);
     const rawEmail = (email || emailRef.current?.value || readEmailDraft()).trim();
     if (!rawEmail) {
-      setLocalMsg({ type: 'err', text: 'Nhập Email của bạn trước khi đặt lại mật khẩu.' });
+      setLocalMsg({ type: 'err', text: 'Nhập Gmail của bạn trước khi đặt lại mật khẩu.' });
       return;
     }
     if (!isValidEmailFormat(rawEmail)) {
       setLocalMsg({
         type: 'err',
-        text: 'Địa chỉ email không hợp lệ. Vui lòng kiểm tra lại.',
+        text: 'Địa chỉ Gmail không hợp lệ. Vui lòng kiểm tra lại.',
       });
       return;
     }
@@ -211,7 +197,7 @@ const AuthModalInner: React.FC<AuthModalProps> = ({
               HYPERDRIVE PILOT ACCOUNT
             </div>
             <h2 className="font-display text-xl font-bold text-white mt-0.5">
-              Đăng nhập / Đăng ký tay đua
+              Đăng nhập / Đăng ký bằng Gmail
             </h2>
             <p className="text-[11px] text-zinc-400 mt-0.5">
               Lưu đồng bộ xe, quãng đường, Gold và bảng xếp hạng đám mây.
@@ -285,45 +271,6 @@ const AuthModalInner: React.FC<AuthModalProps> = ({
           </div>
         </div>
 
-        {!user && (
-          <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-zinc-950 border border-zinc-800">
-            <button
-              type="button"
-              data-testid="auth-tab-email"
-              onClick={() => {
-                setMethodTab('email');
-                setLocalMsg(null);
-                onClearAuthError?.();
-              }}
-              className={`py-1.5 px-2 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1.5 cursor-pointer ${
-                methodTab === 'email'
-                  ? 'bg-amber-500 text-zinc-950'
-                  : 'text-zinc-300 hover:bg-zinc-800'
-              }`}
-            >
-              <Mail className="w-3.5 h-3.5" />
-              <span>Email &amp; Mật khẩu</span>
-            </button>
-            <button
-              type="button"
-              data-testid="auth-tab-google"
-              onClick={() => {
-                setMethodTab('google');
-                setLocalMsg(null);
-                onClearAuthError?.();
-              }}
-              className={`py-1.5 px-2 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1.5 cursor-pointer ${
-                methodTab === 'google'
-                  ? 'bg-sky-500 text-zinc-950'
-                  : 'text-zinc-300 hover:bg-zinc-800'
-              }`}
-            >
-              <LogIn className="w-3.5 h-3.5" />
-              <span>Google</span>
-            </button>
-          </div>
-        )}
-
         {(authError || localMsg) && (
           <div
             role="alert"
@@ -348,11 +295,12 @@ const AuthModalInner: React.FC<AuthModalProps> = ({
               <UserCheck className="w-4 h-4" />
               <span>Tiếp tục với tài khoản đã đăng nhập</span>
             </button>
-          ) : methodTab === 'email' ? (
+          ) : (
             <form onSubmit={(e) => void handleEmailSubmit(e)} noValidate className="space-y-2">
               <div className="flex items-center justify-between text-[11px]">
-                <span className="text-zinc-400 font-semibold">
-                  {emailMode === 'login' ? 'Đăng nhập bằng Email' : 'Tạo tài khoản mới'}
+                <span className="text-zinc-300 font-semibold flex items-center gap-1.5">
+                  <Mail className="w-3.5 h-3.5 text-amber-400" />
+                  <span>{emailMode === 'login' ? 'Đăng nhập Gmail' : 'Đăng ký tài khoản Gmail'}</span>
                 </span>
                 <button
                   type="button"
@@ -379,7 +327,7 @@ const AuthModalInner: React.FC<AuthModalProps> = ({
                 enterKeyHint="next"
                 value={email}
                 onChange={handleEmailChange}
-                placeholder="Email (vd: ten@gmail.com)"
+                placeholder="Gmail (vd: ten@gmail.com)"
                 className="w-full px-3 py-2.5 rounded-lg bg-zinc-950 border border-zinc-700 text-white text-sm sm:text-xs focus:outline-none focus:border-amber-400"
               />
               <div className="relative">
@@ -407,24 +355,22 @@ const AuthModalInner: React.FC<AuthModalProps> = ({
                   {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
               </div>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  data-testid="auth-email-submit-btn"
-                  disabled={authBusy}
-                  onClick={() => void handleEmailSubmit()}
-                  className="flex-1 py-2.5 px-4 rounded-xl hd-accent-bg hover:brightness-110 text-zinc-950 font-display font-bold text-sm flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
-                >
-                  <KeyRound className="w-4 h-4" />
-                  <span>
-                    {authBusy
-                      ? 'Đang xử lý...'
-                      : emailMode === 'login'
-                        ? 'Đăng nhập Email'
-                        : 'Đăng ký Email'}
-                  </span>
-                </button>
-              </div>
+              <button
+                type="button"
+                data-testid="auth-email-submit-btn"
+                disabled={authBusy}
+                onClick={() => void handleEmailSubmit()}
+                className="w-full py-2.5 px-4 rounded-xl hd-accent-bg hover:brightness-110 text-zinc-950 font-display font-bold text-sm flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+              >
+                <KeyRound className="w-4 h-4" />
+                <span>
+                  {authBusy
+                    ? 'Đang xử lý...'
+                    : emailMode === 'login'
+                      ? 'Đăng nhập Gmail'
+                      : 'Đăng ký Gmail'}
+                </span>
+              </button>
               {emailMode === 'login' && onResetPassword && (
                 <button
                   type="button"
@@ -435,27 +381,10 @@ const AuthModalInner: React.FC<AuthModalProps> = ({
                   Quên mật khẩu? Gửi email đặt lại
                 </button>
               )}
-              <div className="text-[10px] text-emerald-300/90 text-center">
-                Hoạt động 100% trong bản APK &amp; trình duyệt, không mở popup, không màn hình trắng.
+              <div className="text-[10px] text-zinc-400 text-center">
+                Hoạt động trên cả APK &amp; trình duyệt. Tài khoản đã có mật khẩu sẽ giữ nguyên mật khẩu cũ.
               </div>
             </form>
-          ) : (
-            <div className="space-y-2">
-              <button
-                type="button"
-                data-testid="auth-google-signin-btn"
-                disabled={authBusy}
-                onClick={() => void onSignInGoogle(safeName, avatarId)}
-                className="w-full py-2.5 px-4 rounded-xl bg-sky-500 hover:bg-sky-400 text-zinc-950 font-display font-bold text-sm flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                <LogIn className="w-4 h-4" />
-                <span>
-                  {authBusy
-                    ? 'Đang kết nối Google...'
-                    : 'Đăng nhập / Đăng ký với Google'}
-                </span>
-              </button>
-            </div>
           )}
 
           <button

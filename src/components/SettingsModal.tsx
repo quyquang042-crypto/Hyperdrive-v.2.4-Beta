@@ -1522,7 +1522,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             </div>
           )}
 
-          {/* GOOGLE ACCOUNT & CLOUD SYNC */}
+          {/* GMAIL ACCOUNT & CLOUD SYNC */}
           <div
             data-testid="settings-account-section"
             className="p-3 rounded-lg bg-zinc-950 border border-zinc-800 space-y-2.5"
@@ -1530,13 +1530,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             <div className="flex items-center justify-between gap-3">
               <div>
                 <div className="font-bold text-zinc-200 flex items-center gap-1.5">
-                  <ShieldCheck className="w-4 h-4 text-sky-400" />
-                  <span>Google Account &amp; Cloud Sync</span>
+                  <ShieldCheck className="w-4 h-4 text-amber-400" />
+                  <span>Tài khoản Gmail &amp; Đồng bộ đám mây</span>
                 </div>
                 <div className="text-[11px] text-zinc-400 mt-0.5">
                   {user
-                    ? `Signed in as ${user.email || user.displayName || 'Player'}`
-                    : 'Sign in with Google (Gmail) to sync cloud saves and global rankings.'}
+                    ? `Đã đăng nhập: ${user.email || user.displayName || 'Player'}`
+                    : 'Đăng nhập bằng Gmail & Mật khẩu để lưu đồng bộ xe, Gold và bảng xếp hạng.'}
                 </div>
               </div>
 
@@ -1549,33 +1549,21 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   className="px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200 font-semibold flex items-center gap-1.5 cursor-pointer shrink-0 disabled:opacity-50"
                 >
                   <LogOut className="w-3.5 h-3.5" />
-                  <span>Sign Out</span>
+                  <span>Đăng xuất</span>
                 </button>
               ) : (
-                <div className="flex items-center gap-1.5 shrink-0 flex-wrap justify-end">
-                  {onOpenAuthModal && (
-                    <button
-                      type="button"
-                      data-testid="settings-open-email-auth-btn"
-                      disabled={authBusy}
-                      onClick={onOpenAuthModal}
-                      className="px-3 py-1.5 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/70 text-cyan-200 font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-                    >
-                      <Mail className="w-3.5 h-3.5" />
-                      <span>Email</span>
-                    </button>
-                  )}
+                onOpenAuthModal && (
                   <button
                     type="button"
-                    data-testid="settings-google-signin-btn"
+                    data-testid="settings-open-email-auth-btn"
                     disabled={authBusy}
-                    onClick={() => void onSignInGoogle()}
-                    className="px-3.5 py-1.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-zinc-950 font-bold flex items-center gap-1.5 cursor-pointer shrink-0 disabled:opacity-50"
+                    onClick={onOpenAuthModal}
+                    className="px-3.5 py-1.5 rounded-lg hd-accent-bg hover:brightness-110 text-zinc-950 font-bold flex items-center gap-1.5 cursor-pointer shrink-0 disabled:opacity-50"
                   >
-                    <LogIn className="w-3.5 h-3.5" />
-                    <span>{authBusy ? 'Signing In...' : 'Sign in with Gmail'}</span>
+                    <Mail className="w-3.5 h-3.5" />
+                    <span>Đăng nhập / Đăng ký (Gmail)</span>
                   </button>
-                </div>
+                )
               )}
             </div>
 

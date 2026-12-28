@@ -45,6 +45,7 @@ export function hasAdminPermission(
 export const AUTHORIZED_ADMIN_EMAILS = [
   'quyquang042@gmail.com',
   'quyquang012@gmail.com',
+  'nguyenquangquy043@gmail.com',
 ] as const;
 
 export const SECRET_CODE_HYPERDRIVER = 'HyperDriver14Days';

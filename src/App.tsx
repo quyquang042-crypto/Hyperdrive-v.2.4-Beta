@@ -13,6 +13,7 @@ import { ModelLibraryModal } from './components/ModelLibraryModal';
 import { MultiplayerModal } from './components/MultiplayerModal';
 import { ChallengeResultModal, PauseModal } from './components/PauseAndResultModals';
 import { PhotoModeOverlay } from './components/PhotoModeOverlay';
+import { PasswordSetupModal } from './components/PasswordSetupModal';
 import { ProfileModal } from './components/ProfileModal';
 import { SettingsModal } from './components/SettingsModal';
 import { ShopModal } from './components/ShopModal';
@@ -34,6 +35,7 @@ import {
   registerWithEmail,
   saveCloudProfile,
   searchRegisteredUsers,
+  sendAccountVerificationEmail,
   sendPasswordReset,
   setOrUpdateAccountPassword,
   signInWithEmail,
@@ -45,6 +47,7 @@ import {
   createInitialAdminState,
   DEFAULT_VEHICLE_MAX_SPEED_KMH,
   grantLocalAdminName,
+  isAuthorizedAdminEmail,
   isLocalGrantedAdminName,
   loadGrantedAdminNames,
   resolveAdminStateForUser,
@@ -368,10 +371,18 @@ export default function App() {
   const [isPortraitWarning, setIsPortraitWarning] = useState(false);
   const [dismissPortrait, setDismissPortrait] = useState(false);
   const [cloudUser, setCloudUser] = useState<User | null>(null);
+  const [passwordLinkedUid, setPasswordLinkedUid] = useState<string | null>(null);
   const [authBusy, setAuthBusy] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [cloudStatus, setCloudStatus] = useState<'online' | 'offline' | 'checking' | 'error'>('checking');
   const [cloudProfile, setCloudProfile] = useState<CloudUserProfileData | null>(null);
+
+  const hasAccountPassword = Boolean(
+    cloudUser && (hasPasswordProvider(cloudUser) || passwordLinkedUid === cloudUser.uid),
+  );
+  const needsPasswordSetup = Boolean(
+    cloudUser && cloudUser.email && !hasAccountPassword,
+  );
 
   const hyperdriverUnlockedRef = useRef(hyperdriverX14Unlocked);
   hyperdriverUnlockedRef.current = hyperdriverX14Unlocked;
@@ -802,10 +813,10 @@ export default function App() {
     engineRef.current?.setOwnedShopItems(ownedShopItems);
   }, [ownedShopItems]);
 
-  // Pause 3D rendering, physics, and HUD churn while Intro or AuthModal covers the screen (fixes Android typing lag).
+  // Pause 3D rendering, physics, and HUD churn while Intro, AuthModal, or PasswordSetupModal covers the screen (fixes Android typing lag).
   useEffect(() => {
-    engineRef.current?.setRenderSuspended(showIntro || showStartupAuth);
-  }, [showIntro, showStartupAuth]);
+    engineRef.current?.setRenderSuspended(showIntro || showStartupAuth || needsPasswordSetup);
+  }, [showIntro, showStartupAuth, needsPasswordSetup]);
 
   useEffect(() => {
     if (hud.multiplayer.race?.active && !hud.multiplayer.race.finished) {
@@ -1258,6 +1269,9 @@ export default function App() {
     ): Promise<{ ok: boolean; mode?: 'linked' | 'updated'; message: string }> => {
       try {
         const res = await setOrUpdateAccountPassword(newPassword, currentPassword);
+        if (res.mode === 'linked' && auth.currentUser) {
+          setPasswordLinkedUid(auth.currentUser.uid);
+        }
         return { ok: true, mode: res.mode, message: res.message };
       } catch (err) {
         return { ok: false, message: formatPasswordUpdateError(err) };
@@ -1265,6 +1279,21 @@ export default function App() {
     },
     [],
   );
+
+  const handleSendVerificationEmail = useCallback(async (): Promise<{
+    ok: boolean;
+    message: string;
+  }> => {
+    try {
+      await sendAccountVerificationEmail();
+      return {
+        ok: true,
+        message: 'Đã gửi email xác thực tới Gmail của bạn. Hãy bấm liên kết trong hộp thư (kể cả Spam) rồi đăng nhập lại.',
+      };
+    } catch (err) {
+      return { ok: false, message: formatEmailAuthError(err) };
+    }
+  }, []);
 
   const handleResetPassword = useCallback(
     async (email: string): Promise<{ ok: boolean; message: string }> => {
@@ -2406,14 +2435,15 @@ export default function App() {
           bestDriftScore={hud.bestDriftScore ?? hud.driftScore}
           authBusy={authBusy}
           authError={authError}
-          hasPasswordLinked={hasPasswordProvider(cloudUser)}
+          hasPasswordLinked={hasAccountPassword}
+          emailVerified={Boolean(cloudUser?.emailVerified)}
           onUpdateProfile={handleUpdateLocalProfile}
           onUpdateCustomAvatar={handleUpdateCustomAvatar}
-          onSignInGoogle={handleSignInGoogle}
           onOpenAuthModal={handleOpenAuthModalFromSubModal}
           onSignOutGoogle={handleSignOutGoogle}
           onSetAccountPassword={handleSetAccountPassword}
           onResetPassword={handleResetPassword}
+          onSendVerificationEmail={handleSendVerificationEmail}
           onOpenShop={() => setSubModal('shop')}
           onClose={handleCloseSubModal}
         />
@@ -2469,6 +2499,7 @@ export default function App() {
           adminEnabled={adminState.enabled}
           viewerIsAdmin={adminState.unlocked}
           onSyncSaveNow={handleSyncCloudSave}
+          onOpenAuthModal={handleOpenAuthModalFromSubModal}
           onClose={handleCloseSubModal}
         />
       )}
@@ -2587,7 +2618,7 @@ export default function App() {
         />
       )}
 
-      {/* Startup Login / Register Gate */}
+      {/* Startup Login / Register Gate (Gmail & Password only) */}
       {!showIntro && showStartupAuth && (
         <AuthModal
           user={cloudUser}
@@ -2596,11 +2627,21 @@ export default function App() {
           authBusy={authBusy}
           authError={authError}
           onSaveProfileAndContinue={handleAuthSkipGuest}
-          onSignInGoogle={handleAuthSignInGoogle}
           onSignInEmail={handleAuthSignInEmail}
           onResetPassword={handleResetPassword}
           onSkipGuest={handleAuthSkipGuest}
           onClearAuthError={handleClearAuthError}
+        />
+      )}
+
+      {/* Mandatory Password Setup Modal for previously signed-in Gmail/Admin accounts without a password */}
+      {!showIntro && !showStartupAuth && needsPasswordSetup && cloudUser?.email && (
+        <PasswordSetupModal
+          email={cloudUser.email}
+          isAdminEmail={isAuthorizedAdminEmail(cloudUser.email)}
+          onSetPassword={(pw) => handleSetAccountPassword(pw)}
+          onSignOut={handleSignOutGoogle}
+          onComplete={() => setPasswordLinkedUid(cloudUser.uid)}
         />
       )}
 
