@@ -318,33 +318,45 @@ function createBodyMaterial(
   const baseColor = new THREE.Color(colorHex);
   switch (finish) {
     case 'matte':
-      return new THREE.MeshStandardMaterial({
+      return new THREE.MeshPhysicalMaterial({
         color: baseColor,
-        metalness: 0.25,
-        roughness: 0.65,
-        envMapIntensity: 1.0,
+        metalness: 0.3,
+        roughness: 0.52,
+        clearcoat: 0.25,
+        clearcoatRoughness: 0.48,
+        envMapIntensity: 1.15,
       });
     case 'metallic':
-      return new THREE.MeshStandardMaterial({
+      return new THREE.MeshPhysicalMaterial({
         color: baseColor,
-        metalness: 0.88,
-        roughness: 0.18,
-        envMapIntensity: 1.55,
+        metalness: 0.9,
+        roughness: 0.16,
+        clearcoat: 1.0,
+        clearcoatRoughness: 0.08,
+        reflectivity: 0.95,
+        envMapIntensity: 1.75,
       });
     case 'pearlescent':
-      return new THREE.MeshStandardMaterial({
+      return new THREE.MeshPhysicalMaterial({
         color: baseColor,
-        metalness: 0.72,
-        roughness: 0.14,
-        envMapIntensity: 1.7,
+        metalness: 0.78,
+        roughness: 0.12,
+        clearcoat: 1.0,
+        clearcoatRoughness: 0.05,
+        iridescence: 0.65,
+        iridescenceIOR: 1.4,
+        envMapIntensity: 1.85,
       });
     case 'glossy':
     default:
-      return new THREE.MeshStandardMaterial({
+      return new THREE.MeshPhysicalMaterial({
         color: baseColor,
-        metalness: 0.42,
-        roughness: 0.12,
-        envMapIntensity: 1.5,
+        metalness: 0.48,
+        roughness: 0.1,
+        clearcoat: 1.0,
+        clearcoatRoughness: 0.06,
+        reflectivity: 0.92,
+        envMapIntensity: 1.65,
       });
   }
 }

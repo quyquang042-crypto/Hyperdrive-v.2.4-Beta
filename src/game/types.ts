@@ -262,6 +262,9 @@ export type DynamicQualityMode = 'high_performance' | 'balanced' | 'performance'
 export type SpaceGraphicsQuality = 'low' | 'medium' | 'high';
 export type ShaderPreset = 'natural' | 'cinematic' | 'vivid' | 'cyberpunk' | 'noir';
 export type AnisotropicLevel = 'off' | '4x' | '8x' | '16x';
+export type AntiAliasingMode = 'off' | 'fxaa' | 'smooth';
+export type RoadReflectionMode = 'off' | 'low' | 'high';
+export type SkyDetailMode = 'standard' | 'cinematic' | 'ultra';
 
 export interface PerformanceSettings {
   preset: GraphicsPreset;
@@ -283,6 +286,10 @@ export interface PerformanceSettings {
   chromaticAberration?: boolean;
   sharpeningLevel?: number; // 0 to 1.0
   anisotropicFiltering?: AnisotropicLevel;
+  antiAliasingMode?: AntiAliasingMode;
+  ambientOcclusion?: boolean;
+  roadReflections?: RoadReflectionMode;
+  skyDetail?: SkyDetailMode;
 }
 
 export type SpeedUnitMode = 'auto' | 'kmh' | 'kms';
@@ -554,6 +561,14 @@ export interface HudSnapshot {
   horsepower: number;
   nitroEnergy: number;
   nitroActive: boolean;
+  nitroLevel?: number;
+  nitroRawEnergy?: number;
+  nitroMaxEnergy?: number;
+  minimapNearby?: {
+    x: number;
+    z: number;
+    kind: 'obstacle' | 'traffic' | 'ped' | 'peer';
+  }[];
   distanceKm: number;
   driftScore: number;
   currentDriftChain: number;

@@ -71,6 +71,8 @@ import {
   SPACE_WARP_THRESHOLD_KMH,
   stepVehiclePhysics,
 } from './physics';
+import { getNitroLevelStats } from './nitroSystem';
+import { loadNitroLevel } from './saveSystem';
 import { AVATARS, computeShopUpgradeBonuses } from './shopData';
 import { computeTimerAutopilotPlan } from './stopwatch';
 import { TrafficSystem } from './trafficSystem';
@@ -215,6 +217,7 @@ export class GameEngine {
   private customization: VehicleCustomization;
   private settings: GameSettings;
   private adminState: AdminState;
+  private nitroLevel: number = loadNitroLevel();
 
   private screen: GameScreenState = 'title';
   private showcaseMode: 'title' | 'garage' | 'none' = 'title';
@@ -693,12 +696,17 @@ export class GameEngine {
     this.lastDeepFrontierState = nearFrontier;
 
     const ultraDist = this.settings.performance.viewDistance === 'ultra';
+    const farDist = this.settings.performance.viewDistance === 'far';
     const isCosmicOrSpace = this.mapId === 'cosmic_frontier' || this.spaceTravelRuntime.active;
     const targetFar = nearFrontier
       ? 36000
       : isCosmicOrSpace
         ? Math.max(14000, Math.round(9200 * viewMult))
-        : Math.max(Math.round(9200 * viewMult), ultraDist ? 18500 : 9200);
+        : ultraDist
+          ? Math.max(12000, Math.round(12000 * viewMult))
+          : farDist
+            ? Math.max(6000, Math.round(6000 * viewMult))
+            : Math.max(4200, Math.round(4200 * viewMult));
     if (Math.abs(targetFar - this.lastFarPlane) > 50) {
       this.lastFarPlane = targetFar;
       this.camera.far = targetFar;
@@ -2217,6 +2225,104 @@ export class GameEngine {
     this.timerAutopilot.active = false;
     this.snapSlopeToGround();
     this.vehicleCtrl.reset();
+    this.clearAllInputs();
+    this.world.update(
+      this.vehicleState.x,
+      this.vehicleState.z,
+      this.settings.performance.viewDistance,
+      undefined,
+      undefined,
+      this.elapsed,
+      true,
+    );
+    this.syncCarTransform(0.016);
+    this.cameraCtrl.resetAtVehicle(this.vehicleState, this.camera);
+    this.pushHudSnapshot(true);
+  }
+
+  public setNitroLevel(level: number): void {
+    this.nitroLevel = Math.max(1, Math.min(10, Math.floor(level)));
+    this.pushHudSnapshot(true);
+  }
+
+  /**
+   * Teleports player cleanly upright onto the nearest road center point where they left the road,
+   * preserving accumulated distance, drift score, and active vehicle/mode.
+   */
+  public refreshToNearestRoad(): void {
+    if (this.spaceTravelRuntime.active) {
+      this.exitSpaceTravel();
+    }
+    const curX = this.vehicleState.x;
+    const curZ = this.vehicleState.z;
+    let targetX = curX;
+    let targetZ = curZ;
+    let targetHeading = this.vehicleState.heading;
+
+    if (this.mapId === 'cosmic_frontier') {
+      targetX = getCosmicRoadCenterX(curZ);
+      targetHeading = getCosmicRoadTangentHeading(curZ);
+    } else if (
+      this.mapId === 'mountain' ||
+      this.mapId === 'tropical_jungle' ||
+      this.mapId === 'alpine_coast' ||
+      this.mapId === 'endless_cave' ||
+      this.mapId === 'serpent_canyon' ||
+      this.mapId === 'neon_pass'
+    ) {
+      targetX = getMapWindingRoadX(curZ, this.mapId);
+      targetHeading = getMapRoadTangentHeading(curZ, this.mapId);
+    } else if (this.mapId === 'desert_frontier') {
+      const dMain = Math.abs(curX);
+      const dPar = Math.abs(curX - 1200);
+      const crossZ = getNearestHighwayLine(curZ);
+      const dCross = Math.abs(curZ - crossZ);
+      if (dCross < dMain && dCross < dPar) {
+        targetZ = crossZ;
+        targetHeading = Math.PI * 0.5;
+      } else {
+        targetX = dMain <= dPar ? 0 : 1200;
+        targetHeading = 0;
+      }
+    } else {
+      const nsLine = getNearestHighwayLine(curX);
+      const ewLine = getNearestHighwayLine(curZ);
+      if (Math.abs(curX - nsLine) <= Math.abs(curZ - ewLine)) {
+        targetX = nsLine;
+        targetHeading = 0;
+      } else {
+        targetZ = ewLine;
+        targetHeading = Math.PI * 0.5;
+      }
+    }
+
+    const gY =
+      this.mapId === 'cosmic_frontier'
+        ? getCosmicDeckElevation(targetZ)
+        : getGroundHeight(targetX, targetZ, this.mapId);
+
+    this.isWalking = false;
+    this.characterHandles.root.visible = false;
+    this.vehicleState.x = targetX;
+    this.vehicleState.z = targetZ;
+    this.vehicleState.y = gY;
+    this.vehicleState.vx = 0;
+    this.vehicleState.vy = 0;
+    this.vehicleState.vz = 0;
+    this.vehicleState.speedMs = 0;
+    this.vehicleState.speedKmh = 0;
+    this.vehicleState.forwardSpeedMs = 0;
+    this.vehicleState.lateralSpeedMs = 0;
+    this.vehicleState.angularVelocity = 0;
+    this.vehicleState.steerAngle = 0;
+    this.vehicleState.heading = targetHeading;
+    this.vehicleState.bodyPitch = 0;
+    this.vehicleState.bodyRoll = 0;
+    this.vehicleState.airPitch = 0;
+    this.vehicleState.airRoll = 0;
+    this.vehicleState.airPitchRate = 0;
+    this.vehicleState.airRollRate = 0;
+    this.vehicleState.grounded = true;
     this.clearAllInputs();
     this.world.update(
       this.vehicleState.x,
@@ -4122,6 +4228,7 @@ export class GameEngine {
                   obstacles: worldObs,
                   gravityScale: this.adminState.enabled ? this.adminGravityScale : null,
                   godMode: this.adminState.enabled && this.adminGodMode,
+                  nitroLevel: this.nitroLevel,
                 },
                 stepVehiclePhysics,
               );
@@ -4918,6 +5025,23 @@ export class GameEngine {
       horsepower: v.activeHorsepower,
       nitroEnergy: Math.round(v.nitroEnergy),
       nitroActive: v.nitroActive,
+      nitroLevel: this.nitroLevel,
+      nitroRawEnergy: Math.round((v.nitroEnergy / 100) * getNitroLevelStats(this.nitroLevel).maxEnergy),
+      nitroMaxEnergy: getNitroLevelStats(this.nitroLevel).maxEnergy,
+      minimapNearby: (() => {
+        const nearby: { x: number; z: number; kind: 'obstacle' | 'traffic' | 'ped' | 'peer' }[] = [];
+        const R2 = 220 * 220;
+        if (this.mpClient.isConnectedInRoom()) {
+          for (const p of this.mpClient.getPeers()) {
+            const dx = p.x - activeX;
+            const dz = p.z - activeZ;
+            if (dx * dx + dz * dz <= R2) {
+              nearby.push({ x: dx, z: dz, kind: 'peer' });
+            }
+          }
+        }
+        return nearby.slice(0, 24);
+      })(),
       distanceKm: Number((v.distanceMeters / 1000).toFixed(2)),
       driftScore: v.driftScore,
       currentDriftChain: v.currentDriftChain,

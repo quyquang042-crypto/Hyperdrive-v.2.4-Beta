@@ -1,256 +1,262 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Volume2 } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Play } from 'lucide-react';
 
 interface IntroOverlayProps {
   onComplete: () => void;
-  onRequestAudio?: () => void;
+  onStartGatePassed?: () => void;
+  onUnlockAudio?: () => void;
 }
 
-type IntroPhase =
-  | 'prelude'
-  | 'video'
-  | 'fade_black'
-  | 'avatar_reveal'
-  | 'fade_out';
+const GAME_AVATAR_SRC = '/assets/aistudio/file_0000000020e8920691dc6fd43fd33425_8fc86a37.png';
+const FAVSTUDIO_SRC = '/assets/aistudio/file_00000000c5889212a902b37eda74a377_c7713d27.png';
+const INTRO_PART_MS = 6000;
 
-const INTRO_VIDEO_SRC = '/assets/aistudio/YouCut_20261226_230410789_ed54b183.mp4';
-const INTRO_AVATAR_SRC = '/assets/aistudio/file_0000000020e8920691dc6fd43fd33425_8fc86a37.png';
+type IntroPhase = 'start_gate' | 'hyperdrive' | 'favstudio' | 'done';
 
 export const IntroOverlay: React.FC<IntroOverlayProps> = ({
   onComplete,
-  onRequestAudio,
+  onStartGatePassed,
+  onUnlockAudio,
 }) => {
-  const [phase, setPhase] = useState<IntroPhase>('prelude');
-  const [needsGesture, setNeedsGesture] = useState(false);
-  const [avatarZoomed, setAvatarZoomed] = useState(false);
-  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const [phase, setPhase] = useState<IntroPhase>('start_gate');
+  const [fadingOut, setFadingOut] = useState(false);
   const completedRef = useRef(false);
-  const fadeTimerRef = useRef<number | null>(null);
-  const revealTimerRef = useRef<number | null>(null);
-  const endFadeTimerRef = useRef<number | null>(null);
-  const doneTimerRef = useRef<number | null>(null);
+  const phaseTimerRef = useRef<number | null>(null);
+  const exitTimerRef = useRef<number | null>(null);
 
-  const clearTimers = useCallback(() => {
-    if (fadeTimerRef.current !== null) window.clearTimeout(fadeTimerRef.current);
-    if (revealTimerRef.current !== null) window.clearTimeout(revealTimerRef.current);
-    if (endFadeTimerRef.current !== null) window.clearTimeout(endFadeTimerRef.current);
-    if (doneTimerRef.current !== null) window.clearTimeout(doneTimerRef.current);
-    fadeTimerRef.current = null;
-    revealTimerRef.current = null;
-    endFadeTimerRef.current = null;
-    doneTimerRef.current = null;
-  }, []);
+  const clearTimers = () => {
+    if (phaseTimerRef.current !== null) {
+      window.clearTimeout(phaseTimerRef.current);
+      phaseTimerRef.current = null;
+    }
+    if (exitTimerRef.current !== null) {
+      window.clearTimeout(exitTimerRef.current);
+      exitTimerRef.current = null;
+    }
+  };
 
-  const finishIntro = useCallback(() => {
+  const finishIntro = () => {
     if (completedRef.current) return;
     completedRef.current = true;
     clearTimers();
-    const vid = videoRef.current;
-    if (vid) {
-      vid.pause();
-    }
-    onComplete();
-  }, [clearTimers, onComplete]);
+    setFadingOut(true);
+    setPhase('done');
+    exitTimerRef.current = window.setTimeout(() => {
+      onComplete();
+    }, 320);
+  };
 
-  const scheduleAfterVideoStart = useCallback(() => {
+  const handleStartClick = () => {
+    onUnlockAudio?.();
+    onStartGatePassed?.();
+    setPhase('hyperdrive');
+  };
+
+  useEffect(() => {
     clearTimers();
-    // Play 6 seconds of video, then fade screen gradually to black
-    fadeTimerRef.current = window.setTimeout(() => {
-      setPhase('fade_black');
-      const vid = videoRef.current;
-      if (vid) {
-        // Gently fade video volume out over the dark transition without muting early
-        const startVol = vid.volume;
-        const startMs = performance.now();
-        const stepVol = () => {
-          const t = Math.min(1, (performance.now() - startMs) / 900);
-          if (videoRef.current) {
-            videoRef.current.volume = Math.max(0, startVol * (1 - t));
-          }
-          if (t < 1) {
-            window.requestAnimationFrame(stepVol);
-          } else {
-            videoRef.current?.pause();
-          }
-        };
-        window.requestAnimationFrame(stepVol);
-      }
-
-      // 3 seconds after fading to black, reveal game avatar + Hyperdrive text with gentle zoom-in
-      revealTimerRef.current = window.setTimeout(() => {
-        setPhase('avatar_reveal');
-        window.requestAnimationFrame(() => {
-          window.requestAnimationFrame(() => {
-            setAvatarZoomed(true);
-          });
-        });
-
-        endFadeTimerRef.current = window.setTimeout(() => {
-          setPhase('fade_out');
-          doneTimerRef.current = window.setTimeout(() => {
-            finishIntro();
-          }, 700);
-        }, 2800);
-      }, 3000);
-    }, 6000);
-  }, [clearTimers, finishIntro]);
-
-  const startUnmutedVideo = useCallback(async () => {
-    const vid = videoRef.current;
-    if (!vid || completedRef.current) return;
-    try {
-      vid.muted = false;
-      vid.volume = 1;
-      vid.currentTime = 0;
-      await vid.play();
-      setNeedsGesture(false);
-      setPhase('video');
-      scheduleAfterVideoStart();
-    } catch {
-      // Autoplay with audio was blocked by the browser; wait for user tap while keeping unmuted!
-      setNeedsGesture(true);
-      setPhase('video');
+    if (phase === 'hyperdrive') {
+      phaseTimerRef.current = window.setTimeout(() => {
+        setPhase('favstudio');
+      }, INTRO_PART_MS);
+    } else if (phase === 'favstudio') {
+      phaseTimerRef.current = window.setTimeout(() => {
+        finishIntro();
+      }, INTRO_PART_MS);
     }
-  }, [scheduleAfterVideoStart]);
+    return clearTimers;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phase]);
 
+  // Preload splash images so both 6s intros show immediately at full quality
   useEffect(() => {
-    onRequestAudio?.();
-    const preludeTimer = window.setTimeout(() => {
-      void startUnmutedVideo();
-    }, 2500);
-    return () => {
-      window.clearTimeout(preludeTimer);
-      clearTimers();
-    };
-  }, [clearTimers, onRequestAudio, startUnmutedVideo]);
+    const img1 = new Image();
+    img1.src = GAME_AVATAR_SRC;
+    const img2 = new Image();
+    img2.src = FAVSTUDIO_SRC;
+  }, []);
 
-  useEffect(() => {
-    if (!needsGesture || phase !== 'video') return;
-    const handleUnlock = () => {
-      onRequestAudio?.();
-      void startUnmutedVideo();
-    };
-    window.addEventListener('pointerdown', handleUnlock, { once: true });
-    window.addEventListener('keydown', handleUnlock, { once: true });
-    return () => {
-      window.removeEventListener('pointerdown', handleUnlock);
-      window.removeEventListener('keydown', handleUnlock);
-    };
-  }, [needsGesture, onRequestAudio, phase, startUnmutedVideo]);
+  // Phase 0: Pure black screen with neon zooming START button (NO audio until clicked)
+  if (phase === 'start_gate') {
+    return (
+      <div
+        data-testid="start-gate-overlay"
+        className="fixed inset-0 z-[100] bg-black flex items-center justify-center overflow-hidden select-none"
+      >
+        <style>{`
+          @keyframes hdNeonZoomPulse {
+            0%, 100% {
+              transform: scale(0.95);
+              box-shadow:
+                0 0 18px rgba(6, 182, 212, 0.55),
+                0 0 42px rgba(6, 182, 212, 0.3),
+                inset 0 0 18px rgba(6, 182, 212, 0.25);
+            }
+            50% {
+              transform: scale(1.09);
+              box-shadow:
+                0 0 28px rgba(34, 211, 238, 0.9),
+                0 0 72px rgba(245, 158, 11, 0.42),
+                inset 0 0 24px rgba(34, 211, 238, 0.45);
+            }
+          }
+          @keyframes hdStartRing {
+            0% { transform: scale(0.92); opacity: 0.7; }
+            100% { transform: scale(1.48); opacity: 0; }
+          }
+        `}</style>
 
-  const isVideoVisible = phase === 'video';
-  const isAvatarVisible = phase === 'avatar_reveal' || phase === 'fade_out';
+        <div className="relative flex items-center justify-center">
+          <div
+            className="absolute inset-0 rounded-full border border-cyan-400/50 pointer-events-none"
+            style={{ animation: 'hdStartRing 2.2s ease-out infinite' }}
+          />
+          <button
+            type="button"
+            data-testid="intro-start-gate-btn"
+            onClick={handleStartClick}
+            className="relative px-12 sm:px-16 py-5 sm:py-6 rounded-full bg-black border-2 border-cyan-400 text-cyan-200 font-display font-black tracking-[0.28em] text-2xl sm:text-3xl uppercase flex items-center gap-3.5 cursor-pointer hover:text-white hover:border-amber-300 transition-colors"
+            style={{
+              animation: 'hdNeonZoomPulse 1.9s ease-in-out infinite',
+              textShadow: '0 0 14px rgba(34, 211, 238, 0.95), 0 0 28px rgba(6, 182, 212, 0.5)',
+            }}
+          >
+            <Play className="w-6 h-6 sm:w-7 sm:h-7 fill-cyan-300 text-cyan-300 shrink-0" />
+            <span>Start</span>
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div
       data-testid="intro-overlay"
-      className={`fixed inset-0 z-50 bg-black flex items-center justify-center overflow-hidden transition-opacity duration-700 ${
-        phase === 'fade_out' ? 'opacity-0 pointer-events-none' : 'opacity-100'
+      className={`fixed inset-0 z-[100] bg-black flex items-center justify-center overflow-hidden select-none transition-opacity duration-300 ${
+        fadingOut ? 'opacity-0 pointer-events-none' : 'opacity-100'
       }`}
     >
-      {/* Subtle Skip Button */}
+      <style>{`
+        @keyframes hdLogoReveal6s {
+          0% { opacity: 0; transform: scale(0.88); }
+          14% { opacity: 1; transform: scale(1.0); }
+          82% { opacity: 1; transform: scale(1.04); }
+          100% { opacity: 0; transform: scale(1.08); }
+        }
+        @keyframes hdAvatarFloat6s {
+          0% { opacity: 0; transform: scale(0.76) translateY(14px); filter: brightness(0.5); }
+          18% { opacity: 1; transform: scale(1) translateY(0); filter: brightness(1.05); }
+          82% { opacity: 1; transform: scale(1.03) translateY(-3px); filter: brightness(1.1); }
+          100% { opacity: 0; transform: scale(1.07) translateY(-6px); filter: brightness(1.2); }
+        }
+        @keyframes hdFavZoom6s {
+          0% { opacity: 0; transform: scale(0.92); filter: brightness(0.45); }
+          15% { opacity: 1; transform: scale(1.0); filter: brightness(1.02); }
+          84% { opacity: 1; transform: scale(1.06); filter: brightness(1.06); }
+          100% { opacity: 0; transform: scale(1.1); filter: brightness(0.9); }
+        }
+        @keyframes hdProgress6s {
+          0% { transform: scaleX(0); }
+          100% { transform: scaleX(1); }
+        }
+      `}</style>
+
+      {phase === 'hyperdrive' && (
+        <div
+          key="phase-hyperdrive"
+          data-testid="intro-phase-hyperdrive"
+          className="relative flex flex-col items-center justify-center px-6 text-center"
+        >
+          <div
+            className="w-72 h-72 sm:w-96 sm:h-96 rounded-full blur-3xl opacity-30 pointer-events-none absolute"
+            style={{
+              background:
+                'radial-gradient(circle, rgba(245,158,11,0.7) 0%, rgba(6,182,212,0.45) 48%, rgba(0,0,0,0) 75%)',
+            }}
+          />
+
+          <div
+            className="relative w-32 h-32 sm:w-44 sm:h-44 rounded-3xl overflow-hidden border-2 border-amber-400/75 shadow-[0_0_55px_rgba(245,158,11,0.38)] bg-zinc-950"
+            style={{ animation: 'hdAvatarFloat6s 6s cubic-bezier(0.22, 1, 0.36, 1) forwards' }}
+          >
+            <img
+              src={GAME_AVATAR_SRC}
+              alt="HYPERDRIVE"
+              className="w-full h-full object-cover"
+            />
+          </div>
+
+          <div
+            className="relative mt-5 sm:mt-6 flex flex-col items-center"
+            style={{ animation: 'hdLogoReveal6s 6s cubic-bezier(0.22, 1, 0.36, 1) forwards' }}
+          >
+            <div className="font-display font-black text-3xl sm:text-5xl tracking-[0.22em] text-white uppercase">
+              HYPERDRIVE
+            </div>
+            <div className="mt-1.5 text-xs sm:text-sm font-mono-tabular font-bold tracking-[0.26em] text-amber-400 uppercase">
+              By: QQuysDev
+            </div>
+            <div className="mt-1 text-[10px] font-mono-tabular tracking-[0.22em] text-cyan-300/70 uppercase">
+              Beyond Limits · V2.4.5 Beta
+            </div>
+          </div>
+
+          <div className="mt-6 w-44 sm:w-56 h-0.5 bg-zinc-800 rounded-full overflow-hidden">
+            <div
+              className="h-full bg-gradient-to-r from-amber-400 via-cyan-300 to-amber-400 origin-left"
+              style={{ animation: 'hdProgress6s 6s linear forwards' }}
+            />
+          </div>
+        </div>
+      )}
+
+      {phase === 'favstudio' && (
+        <div
+          key="phase-favstudio"
+          data-testid="intro-phase-favstudio"
+          className="relative w-full h-full flex flex-col items-center justify-center px-6 bg-black"
+        >
+          <div
+            className="absolute inset-0 pointer-events-none opacity-35"
+            style={{
+              background:
+                'radial-gradient(circle at 50% 48%, rgba(56,189,248,0.45) 0%, rgba(14,165,233,0.12) 45%, rgba(0,0,0,0) 75%)',
+            }}
+          />
+
+          <div
+            className="relative flex flex-col items-center justify-center max-w-[min(86vw,520px)]"
+            style={{ animation: 'hdFavZoom6s 6s cubic-bezier(0.22, 1, 0.36, 1) forwards' }}
+          >
+            <img
+              src={FAVSTUDIO_SRC}
+              alt="FavStudio"
+              className="w-60 h-60 sm:w-72 sm:h-72 object-contain rounded-2xl shadow-[0_0_64px_rgba(56,189,248,0.45)] border border-sky-400/35"
+            />
+            <div className="mt-4 font-display font-black text-2xl sm:text-3xl tracking-[0.26em] text-sky-200 uppercase">
+              FavStudio
+            </div>
+            <div className="mt-1 text-[10px] font-mono-tabular tracking-[0.28em] text-sky-400/80 uppercase">
+              Create · Develop · Beyond
+            </div>
+          </div>
+
+          <div className="absolute bottom-6 w-44 sm:w-56 h-0.5 bg-zinc-800 rounded-full overflow-hidden">
+            <div
+              className="h-full bg-gradient-to-r from-sky-500 via-cyan-200 to-sky-500 origin-left"
+              style={{ animation: 'hdProgress6s 6s linear forwards' }}
+            />
+          </div>
+        </div>
+      )}
+
       <button
         type="button"
         data-testid="intro-skip-btn"
         onClick={finishIntro}
-        className="fixed top-4 right-4 z-[60] px-3 py-1.5 rounded-lg bg-zinc-950/75 border border-zinc-700/80 text-[11px] font-semibold tracking-wider uppercase text-zinc-300 hover:text-white hover:border-amber-400/70 transition-colors cursor-pointer"
+        className="absolute bottom-4 right-5 px-3.5 py-1.5 rounded-lg bg-zinc-900/85 hover:bg-zinc-800 border border-zinc-700/80 text-zinc-300 hover:text-white text-[11px] font-semibold tracking-wider uppercase cursor-pointer transition-colors"
       >
         Bỏ qua
       </button>
-
-      {/* Phase 1 (0s - 2.5s): Prelude subtle dark atmosphere while preloading media */}
-      <div
-        aria-hidden="true"
-        className={`absolute inset-0 flex flex-col items-center justify-center transition-opacity duration-700 ${
-          phase === 'prelude' ? 'opacity-100' : 'opacity-0 pointer-events-none'
-        }`}
-        style={{
-          background:
-            'radial-gradient(ellipse 65% 45% at 50% 50%, rgba(245, 158, 11, 0.14) 0%, rgba(2, 6, 23, 0.96) 72%, #000000 100%)',
-        }}
-      >
-        <div className="text-[11px] font-display font-bold uppercase tracking-[0.38em] text-amber-300/80 animate-pulse">
-          HYPERDRIVE
-        </div>
-      </div>
-
-      {/* Phase 2 (2.5s -> +6.0s): Attached Intro Video with FULL audio (never muted) */}
-      <video
-        ref={videoRef}
-        data-testid="intro-video"
-        src={INTRO_VIDEO_SRC}
-        preload="auto"
-        playsInline
-        muted={false}
-        onError={() => {
-          // If media cannot load, fall straight through to the avatar reveal sequence
-          if (phase === 'video' || phase === 'prelude') {
-            setNeedsGesture(false);
-            setPhase('fade_black');
-            revealTimerRef.current = window.setTimeout(() => {
-              setPhase('avatar_reveal');
-              window.requestAnimationFrame(() => setAvatarZoomed(true));
-              endFadeTimerRef.current = window.setTimeout(() => {
-                setPhase('fade_out');
-                doneTimerRef.current = window.setTimeout(finishIntro, 700);
-              }, 2800);
-            }, 900);
-          }
-        }}
-        className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-1000 ${
-          isVideoVisible ? 'opacity-100' : 'opacity-0 pointer-events-none'
-        }`}
-      />
-
-      {/* Tap-to-play full-audio prompt ONLY if browser autoplay policy blocks unmuted playback */}
-      {phase === 'video' && needsGesture && (
-        <div className="relative z-40 flex flex-col items-center gap-3 px-6 text-center">
-          <button
-            type="button"
-            data-testid="intro-unmuted-play-btn"
-            onClick={() => {
-              onRequestAudio?.();
-              void startUnmutedVideo();
-            }}
-            className="px-6 py-3.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-zinc-950 font-display font-bold text-sm sm:text-base tracking-wide flex items-center gap-2.5 shadow-[0_0_32px_rgba(251,191,36,0.45)] cursor-pointer transition-transform active:scale-95"
-          >
-            <Volume2 className="w-5 h-5" />
-            <span>Chạm để phát Intro (Full Âm Thanh)</span>
-          </button>
-        </div>
-      )}
-
-      {/* Phase 4 (3s after fade to black): Avatar + HYPERDRIVE text gentle zoom-in */}
-      <div
-        data-testid="intro-avatar-reveal"
-        className={`relative z-30 flex flex-col items-center justify-center gap-5 select-none transition-opacity duration-1000 ${
-          isAvatarVisible ? 'opacity-100' : 'opacity-0 pointer-events-none'
-        }`}
-      >
-        <div
-          className="will-change-transform transition-transform duration-[2600ms] ease-out"
-          style={{
-            transform: avatarZoomed ? 'scale(1.06)' : 'scale(0.90)',
-          }}
-        >
-          <img
-            src={INTRO_AVATAR_SRC}
-            alt="Hyperdrive Logo"
-            className="w-36 h-36 sm:w-48 sm:h-48 rounded-[2rem] object-cover shadow-[0_0_55px_rgba(245,158,11,0.38),0_0_24px_rgba(56,189,248,0.28)] border border-amber-300/35"
-          />
-        </div>
-
-        <h1
-          data-testid="intro-creator-text"
-          className="font-display text-4xl sm:text-6xl font-bold tracking-[0.22em] text-white will-change-transform transition-transform duration-[2600ms] ease-out"
-          style={{
-            transform: avatarZoomed ? 'scale(1.06)' : 'scale(0.90)',
-            textShadow: '0 0 34px rgba(251, 191, 36, 0.42), 0 0 12px rgba(56, 189, 248, 0.3)',
-          }}
-        >
-          HYPERDRIVE
-        </h1>
-      </div>
     </div>
   );
 };

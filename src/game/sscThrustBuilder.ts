@@ -211,53 +211,75 @@ export function buildSscThrustModel(
   // =========================================================================
   // 1. CENTRAL FUSELAGE (Elongated ThrustSSC needle body, total ~9.6m long)
   // =========================================================================
-  // Main sleek central body tube
-  const spineGeo = new THREE.BoxGeometry(0.92, 0.56, 6.2);
+  // Main sleek central aerodynamic fuselage (sculpted tapered cylinder instead of boxy slab)
+  const spineGeo = new THREE.CylinderGeometry(0.41, 0.48, 6.4, 24);
+  spineGeo.rotateX(Math.PI / 2);
+  spineGeo.scale(1.12, 0.68, 1.0);
   const spine = new THREE.Mesh(spineGeo, bodyMat);
-  spine.position.set(0, 0.58, 0.4);
+  spine.position.set(0, 0.58, 0.42);
   spine.castShadow = !isSoftwareGl;
   chassisGroup.add(spine);
 
-  // Upper beveled aero ridge along spine
-  const upperDeckGeo = new THREE.BoxGeometry(0.68, 0.28, 5.4);
+  // Smooth beveled aero dorsal canopy fairing along spine
+  const upperDeckGeo = new THREE.CylinderGeometry(0.24, 0.36, 5.2, 20);
+  upperDeckGeo.rotateX(Math.PI / 2);
+  upperDeckGeo.scale(1.06, 0.54, 1.0);
   const upperDeck = new THREE.Mesh(upperDeckGeo, darkMetalMat);
-  upperDeck.position.set(0, 0.88, 0.55);
+  upperDeck.position.set(0, 0.84, 0.55);
   chassisGroup.add(upperDeck);
 
   // Sharp elongated pointed nose cone (-Z forward)
-  const noseGeo = new THREE.ConeGeometry(0.49, 2.95, 16);
+  const noseGeo = new THREE.ConeGeometry(0.51, 3.15, 24);
   noseGeo.rotateX(-Math.PI / 2);
-  noseGeo.scale(1.05, 0.62, 1.0);
+  noseGeo.scale(1.04, 0.64, 1.0);
   const nose = new THREE.Mesh(noseGeo, bodyMat);
-  nose.position.set(0, 0.54, -4.12);
+  nose.position.set(0, 0.55, -4.22);
   nose.castShadow = !isSoftwareGl;
   chassisGroup.add(nose);
 
   // Metallic titanium pitot probe tip at the very front
-  const pitotGeo = new THREE.CylinderGeometry(0.018, 0.042, 0.9, 8);
+  const pitotGeo = new THREE.CylinderGeometry(0.018, 0.044, 0.96, 10);
   pitotGeo.rotateX(-Math.PI / 2);
   const pitot = new THREE.Mesh(pitotGeo, brushedSteelMat);
-  pitot.position.set(0, 0.52, -5.85);
+  pitot.position.set(0, 0.53, -5.98);
   chassisGroup.add(pitot);
 
-  // Flat underside aero splitter / floor tray
-  const floorGeo = new THREE.BoxGeometry(2.75, 0.12, 6.4);
+  // Sculpted tapered underside aero splitter / ground-effect tray
+  const floorShape = new THREE.Shape();
+  floorShape.moveTo(-0.55, -3.3);
+  floorShape.lineTo(0.55, -3.3);
+  floorShape.quadraticCurveTo(1.42, -1.2, 1.46, 0.8);
+  floorShape.lineTo(1.36, 3.4);
+  floorShape.lineTo(-1.36, 3.4);
+  floorShape.lineTo(-1.46, 0.8);
+  floorShape.quadraticCurveTo(-1.42, -1.2, -0.55, -3.3);
+  floorShape.closePath();
+  const floorGeo = new THREE.ExtrudeGeometry(floorShape, {
+    depth: 0.09,
+    bevelEnabled: true,
+    bevelThickness: 0.025,
+    bevelSize: 0.03,
+    bevelSegments: 2,
+  });
+  floorGeo.rotateX(-Math.PI / 2);
   const floor = new THREE.Mesh(floorGeo, darkMetalMat);
-  floor.position.set(0, 0.26, 0.65);
+  floor.position.set(0, 0.24, 0.45);
   chassisGroup.add(floor);
 
   // Racing livery stripes along center hull
-  const stripeGeo = new THREE.BoxGeometry(0.16, 0.025, 5.8);
+  const stripeGeo = new THREE.BoxGeometry(0.14, 0.022, 5.4);
   const stripeL = new THREE.Mesh(stripeGeo, stripeMat);
-  stripeL.position.set(-0.22, 1.03, 0.48);
+  stripeL.position.set(-0.2, 0.96, 0.48);
   const stripeR = new THREE.Mesh(stripeGeo, stripeMat);
-  stripeR.position.set(0.22, 1.03, 0.48);
+  stripeR.position.set(0.2, 0.96, 0.48);
   chassisGroup.add(stripeL, stripeR);
 
-  // Rear aerodynamic boat-tail taper
-  const tailGeo = new THREE.BoxGeometry(0.72, 0.5, 1.65);
+  // Rear aerodynamic boat-tail exhaust cone
+  const tailGeo = new THREE.CylinderGeometry(0.26, 0.44, 1.78, 22);
+  tailGeo.rotateX(Math.PI / 2);
+  tailGeo.scale(1.08, 0.72, 1.0);
   const tail = new THREE.Mesh(tailGeo, brushedSteelMat);
-  tail.position.set(0, 0.64, 3.85);
+  tail.position.set(0, 0.62, 3.92);
   chassisGroup.add(tail);
 
   // Tall swept dorsal stabilizer tail fin (authentic land-speed identity!)

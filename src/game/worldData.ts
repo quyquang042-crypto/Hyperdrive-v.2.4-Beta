@@ -1256,22 +1256,22 @@ export function getRawTerrainHeight(
     const roadX = getMapWindingRoadX(z, 'tropical_jungle');
     const perpX = Math.abs(x - roadX) / getWindingRoadSlopeScale(z, 'tropical_jungle');
     const distRoad = Math.min(perpX, Math.abs(z - Math.round(z / 3000) * 3000));
-    // Keep wide flat shoulder along the winding jungle pass & wooden bridges
-    const clear = Math.min(1, Math.max(0, (distRoad - 46) / 65));
+    // Carve terrain cleanly below the road deck inside the lane corridor so 40m triangles never poke through
+    const bedDepth = distRoad <= 34 ? -0.75 : distRoad <= 54 ? -0.75 * (1 - (distRoad - 34) / 20) : 0;
+    const clear = Math.min(1, Math.max(0, (distRoad - 64) / 72));
     const riverPeriod = 2400;
     const modZ = ((((z + 650) % riverPeriod) + riverPeriod) % riverPeriod) - riverPeriod * 0.5;
     const riverCurve = Math.sin(x * 0.003) * 65;
     const dRiver = Math.abs(modZ - riverCurve);
-    // Wooden bridge deck stays level at y=0 over rivers; surrounding riverbed dips smoothly
     if (dRiver < 42 && perpX > 15) {
       const bank = Math.min(1, Math.max(0, (42 - dRiver) / 14));
-      return -2.4 * bank;
+      return Math.min(bedDepth, -2.4 * bank);
     }
     const hills =
       sinWrapped(x, 0.0035) * cosWrapped(z, 0.003) * 14 +
       sinWrapped(x * 0.7 - z * 0.6, 0.008) * 5.5 +
       6;
-    return Math.max(0, hills) * clear;
+    return bedDepth + Math.max(0, hills) * clear * clear;
   }
 
   if (mapId === 'desert_frontier') {
@@ -1279,12 +1279,13 @@ export function getRawTerrainHeight(
     const dParallel = Math.abs(x - 1200);
     const dCross = Math.abs(z - getNearestHighwayLine(z));
     const distRoad = Math.min(dMain, dParallel, dCross);
-    const clear = Math.min(1, Math.max(0, (distRoad - 54) / 70));
+    const bedDepth = distRoad <= 38 ? -0.65 : distRoad <= 58 ? -0.65 * (1 - (distRoad - 38) / 20) : 0;
+    const clear = Math.min(1, Math.max(0, (distRoad - 66) / 76));
     const dunes =
       sinWrapped(x, 0.0042) * cosWrapped(z, 0.0032) * 10.5 +
       sinWrapped(x + z * 0.5, 0.009) * 3.8 +
       5.5;
-    return Math.max(0, dunes) * clear;
+    return bedDepth + Math.max(0, dunes) * clear * clear;
   }
 
   if (mapId === 'alpine_coast') {
@@ -1292,21 +1293,20 @@ export function getRawTerrainHeight(
     const distCoast = Math.abs(x - roadX) / getWindingRoadSlopeScale(z, 'alpine_coast');
     const dBridge = Math.abs(z - Math.round(z / 3200) * 3200);
     const distRoad = Math.min(distCoast, dBridge);
-    const clear = Math.min(1, Math.max(0, (distRoad - 48) / 72));
-    // Eastern shoreline drops gently into azure sea
+    const bedDepth = distRoad <= 34 ? -0.75 : distRoad <= 54 ? -0.75 * (1 - (distRoad - 34) / 20) : 0;
+    const clear = Math.min(1, Math.max(0, (distRoad - 64) / 76));
     const coastLine = 520 + Math.sin(z * 0.0014) * 140;
     if (x > coastLine - 40 && distRoad > 22) {
       const drop = Math.min(2.6, ((x - (coastLine - 40)) / 90) * 2.6);
-      return -drop * clear;
+      return Math.min(bedDepth, -drop * clear);
     }
-    // Alpine ridges climb steeply on the western mountain wall (x < -120)
     const westClimb = x < -140 ? Math.min(1, (-140 - x) / 600) : 0;
     const ridge =
       (sinWrapped(x, 0.0032) * cosWrapped(z, 0.0028) * 22 +
         sinWrapped(x - z, 0.008) * 8 +
         24) *
       westClimb;
-    return Math.max(0, ridge) * clear;
+    return bedDepth + Math.max(0, ridge) * clear * clear;
   }
 
   if (mapId === 'mountain') {
@@ -1317,15 +1317,20 @@ export function getRawTerrainHeight(
     const modZ = ((((z + 350) % streamPeriod) + streamPeriod) % streamPeriod) - streamPeriod * 0.5;
     const streamCurve = Math.sin(x * 0.0042) * 42;
     const dStream = Math.abs(modZ - streamCurve);
-    if (dStream < 26 && dRoad > 8.5) {
-      const roadShoulderFade = Math.min(1, Math.max(0, (dRoad - 8.5) / 10));
+    if (dStream < 26 && dRoad > 14) {
+      const roadShoulderFade = Math.min(1, Math.max(0, (dRoad - 14) / 14));
       const bank = Math.min(1, Math.max(0, (26 - dStream) / 10));
-      return climbY - 2.4 * bank * roadShoulderFade;
+      return climbY - 2.6 * bank * roadShoulderFade;
     }
-    if (dRoad <= 72) {
-      return climbY;
+    // Keep terrain cleanly below the curved mountain road so snow/rock never cuts across any lane
+    if (dRoad <= 68) {
+      return climbY - 0.9;
     }
-    const t = Math.min(1, Math.max(0, (dRoad - 72) / 88));
+    if (dRoad <= 88) {
+      const shoulder = (dRoad - 68) / 20;
+      return climbY - 0.9 * (1 - shoulder);
+    }
+    const t = Math.min(1, Math.max(0, (dRoad - 88) / 96));
     const clear = t * t * (3 - 2 * t);
     const ridge =
       Math.abs(sinWrapped(x - roadX * 0.4, 0.0024)) * 64 +
@@ -1338,10 +1343,13 @@ export function getRawTerrainHeight(
     const roadX = getMapWindingRoadX(z, 'endless_cave');
     const dRoad = Math.abs(x - roadX) / getWindingRoadSlopeScale(z, 'endless_cave');
     const floorY = getCaveFloorElevation(z);
-    if (dRoad <= 72) {
-      return floorY;
+    if (dRoad <= 66) {
+      return floorY - 0.8;
     }
-    const rise = Math.min(36, (dRoad - 72) * 1.15);
+    if (dRoad <= 86) {
+      return floorY - 0.8 * (1 - (dRoad - 66) / 20);
+    }
+    const rise = Math.min(36, (dRoad - 86) * 1.15);
     return floorY + rise;
   }
 
@@ -1349,7 +1357,7 @@ export function getRawTerrainHeight(
     const deckY = getCosmicDeckElevation(z);
     const dRoad = Math.abs(x - getCosmicRoadCenterX(z));
     if (dRoad <= 18.5) {
-      return deckY;
+      return deckY - 0.25;
     }
     return deckY - Math.min(18, (dRoad - 18.5) * 1.4);
   }
@@ -1358,10 +1366,13 @@ export function getRawTerrainHeight(
     const roadX = getMapWindingRoadX(z, 'serpent_canyon');
     const dRoad = Math.abs(x - roadX) / getWindingRoadSlopeScale(z, 'serpent_canyon');
     const elev = getSerpentCanyonElevation(z);
-    if (dRoad <= 56) {
-      return elev;
+    if (dRoad <= 62) {
+      return elev - 0.9;
     }
-    const t = Math.min(1, Math.max(0, (dRoad - 56) / 72));
+    if (dRoad <= 82) {
+      return elev - 0.9 * (1 - (dRoad - 62) / 20);
+    }
+    const t = Math.min(1, Math.max(0, (dRoad - 82) / 80));
     const clear = t * t * (3 - 2 * t);
     const ridge = Math.abs(sinWrapped(x - roadX * 0.5, 0.0052)) * 28 + 10;
     return elev + ridge * clear;
@@ -1371,10 +1382,13 @@ export function getRawTerrainHeight(
     const roadX = getMapWindingRoadX(z, 'neon_pass');
     const dRoad = Math.abs(x - roadX) / getWindingRoadSlopeScale(z, 'neon_pass');
     const elev = getNeonPassElevation(z);
-    if (dRoad <= 56) {
-      return elev;
+    if (dRoad <= 62) {
+      return elev - 0.9;
     }
-    const t = Math.min(1, Math.max(0, (dRoad - 56) / 72));
+    if (dRoad <= 82) {
+      return elev - 0.9 * (1 - (dRoad - 62) / 20);
+    }
+    const t = Math.min(1, Math.max(0, (dRoad - 82) / 80));
     const clear = t * t * (3 - 2 * t);
     const cliff = Math.abs(cosWrapped(x * 0.8 + z * 0.35, 0.0046)) * 34 + 12;
     return elev + cliff * clear;
@@ -1510,16 +1524,34 @@ export function getGroundHeight(
     }
     return getRawTerrainHeight(x, z, 'cosmic_frontier');
   }
-  if (mapId === 'mountain' && Math.abs(x - getMapWindingRoadX(z, 'mountain')) <= 10.5 * getWindingRoadSlopeScale(z, 'mountain')) {
+  if (mapId === 'tropical_jungle') {
+    const roadX = getMapWindingRoadX(z, 'tropical_jungle');
+    const perpX = Math.abs(x - roadX) / getWindingRoadSlopeScale(z, 'tropical_jungle');
+    const distRoad = Math.min(perpX, Math.abs(z - Math.round(z / 3000) * 3000));
+    if (distRoad <= 28) return 0;
+  }
+  if (mapId === 'alpine_coast') {
+    const roadX = getMapWindingRoadX(z, 'alpine_coast');
+    const distCoast = Math.abs(x - roadX) / getWindingRoadSlopeScale(z, 'alpine_coast');
+    const dBridge = Math.abs(z - Math.round(z / 3200) * 3200);
+    if (Math.min(distCoast, dBridge) <= 28) return 0;
+  }
+  if (mapId === 'desert_frontier') {
+    const dMain = Math.abs(x);
+    const dParallel = Math.abs(x - 1200);
+    const dCross = Math.abs(z - getNearestHighwayLine(z));
+    if (Math.min(dMain, dParallel, dCross) <= 32) return 0;
+  }
+  if (mapId === 'mountain' && Math.abs(x - getMapWindingRoadX(z, 'mountain')) <= 14.5 * getWindingRoadSlopeScale(z, 'mountain')) {
     return getMountainClimbElevation(z);
   }
-  if (mapId === 'endless_cave' && Math.abs(x - getMapWindingRoadX(z, 'endless_cave')) <= 18.0 * getWindingRoadSlopeScale(z, 'endless_cave')) {
+  if (mapId === 'endless_cave' && Math.abs(x - getMapWindingRoadX(z, 'endless_cave')) <= 22.0 * getWindingRoadSlopeScale(z, 'endless_cave')) {
     return getCaveFloorElevation(z);
   }
-  if (mapId === 'serpent_canyon' && Math.abs(x - getMapWindingRoadX(z, 'serpent_canyon')) <= 17.5 * getWindingRoadSlopeScale(z, 'serpent_canyon')) {
+  if (mapId === 'serpent_canyon' && Math.abs(x - getMapWindingRoadX(z, 'serpent_canyon')) <= 21.5 * getWindingRoadSlopeScale(z, 'serpent_canyon')) {
     return getSerpentCanyonElevation(z);
   }
-  if (mapId === 'neon_pass' && Math.abs(x - getMapWindingRoadX(z, 'neon_pass')) <= 17.0 * getWindingRoadSlopeScale(z, 'neon_pass')) {
+  if (mapId === 'neon_pass' && Math.abs(x - getMapWindingRoadX(z, 'neon_pass')) <= 21.0 * getWindingRoadSlopeScale(z, 'neon_pass')) {
     return getNeonPassElevation(z);
   }
   if (

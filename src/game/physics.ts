@@ -24,6 +24,7 @@ import {
   queryCosmicLowGravity,
 } from './cosmicFrontier';
 import { VehicleController } from './vehicleController';
+import { getNitroLevelStats } from './nitroSystem';
 
 export const SONIC_THRESHOLD_KMH = 1235;
 export const THERMAL_THRESHOLD_KMH = 3000;
@@ -64,6 +65,7 @@ export interface PhysicsStepOptions {
   modeMaxSpeedKmh?: number | null;
   gravityScale?: number | null;
   godMode?: boolean;
+  nitroLevel?: number;
 }
 
 export function calculateSpeedMs(vx: number, vz: number): number {
@@ -212,7 +214,16 @@ export function stepVehiclePhysics(
       ? opts.modeMaxSpeedKmh
       : null;
   const bothLocksCombined = lockedHpVal !== null && lockedMaxSpeedVal !== null;
-  const unclampedMaxSpeedKmh = lockedMaxSpeedVal ?? naturalMaxSpeedKmh;
+  const nitroStats = getNitroLevelStats(opts.nitroLevel ?? 1);
+  const preNitroActive =
+    !(inputs.reverse && inputs.brake) &&
+    Boolean(inputs.nitro || (spec.id === 'ssc_thrust' && inputs.rocketBoost) || sfActive) &&
+    (inputs.accelerate || (spec.id === 'ssc_thrust' && inputs.rocketBoost) || sfActive) &&
+    (adminEnabled || isHuman || isSpeedster || state.nitroEnergy > 1);
+  const nitroBoostActiveMult = preNitroActive ? nitroStats.speedMultiplier : 1.0;
+
+  const unclampedMaxSpeedKmh =
+    lockedMaxSpeedVal !== null ? lockedMaxSpeedVal : naturalMaxSpeedKmh * nitroBoostActiveMult;
   const maxSpeedKmh =
     modeCapKmh !== null ? Math.min(unclampedMaxSpeedKmh, modeCapKmh) : unclampedMaxSpeedKmh;
   const maxSpeedMs = kmhToMs(maxSpeedMsKmhClamp(maxSpeedKmh));
@@ -224,8 +235,8 @@ export function stepVehiclePhysics(
     superHumanHpStacks,
     spec.id,
   );
-  const naturalHp = baseActiveHp + shopHpBonus;
-  const activeHp = lockedHpVal ?? naturalHp;
+  const naturalHp = (baseActiveHp + shopHpBonus) * (preNitroActive ? nitroStats.hpMultiplier : 1.0);
+  const activeHp = lockedHpVal !== null ? lockedHpVal : naturalHp;
   const hpAccelScale = Math.max(
     0.25,
     Math.min(bothLocksCombined ? 60 : 25, Math.sqrt(Math.max(1, activeHp) / Math.max(1, baseActiveHp))),
@@ -308,9 +319,10 @@ export function stepVehiclePhysics(
   const nitroActive = nitroRequested && (canFreeSteerAir || rocketBoostRequested || nitroEnergy > 1);
 
   if (nitroActive && !canFreeSteerAir) {
-    nitroEnergy = Math.max(0, nitroEnergy - 24 * dt);
+    // Exact drain: 1000..10000 energy drained at 100/s => 10s..100s duration
+    nitroEnergy = Math.max(0, nitroEnergy - nitroStats.drainPctPerSec * dt);
   } else {
-    const rechargeRate = adminEnabled || isSpeedster ? 50 : 7.5;
+    const rechargeRate = adminEnabled || isSpeedster ? 50 : Math.max(3.5, 100 / Math.max(12, nitroStats.durationSec * 1.15));
     nitroEnergy = Math.min(100, nitroEnergy + rechargeRate * dt);
   }
 
@@ -448,7 +460,7 @@ export function stepVehiclePhysics(
           combinedLockDriveBoost;
         const rocketSurge = rocketBoostRequested ? 2.35 : 1.0;
         const sfSurge = sfActive ? 2.2 : 1.0;
-        const nitroMult = (nitroActive ? (adminEnabled || isSpeedster ? 1.85 : 1.52) : 1.0) * rocketSurge * sfSurge;
+        const nitroMult = (nitroActive ? Math.max(nitroStats.speedMultiplier, adminEnabled || isSpeedster ? 1.85 : 1.0) : 1.0) * rocketSurge * sfSurge;
         if (isHuman) {
           // +65% faster responsive start -> escalating sprint up to 100,000+ km/h
           const hpBonus = Math.min(3.5, Math.sqrt(Math.max(1, superHumanHpStacks)));
@@ -752,36 +764,36 @@ export function stepVehiclePhysics(
               Math.min(2.6, angularVelocity + spinSign * Math.min(1.8, cappedImpact * 0.055)),
             );
 
-            if (extremePhysics && !glancing && normalImpact > 14.5) {
-              const speedFactor = Math.min(1.6, Math.max(0.5, totalSpd / 55));
-              const launchBase = Math.min(11.5, (cappedImpact - 10) * 0.16 * (0.7 + speedFactor * 0.3));
-              vy = Math.min(13, Math.max(vy, Math.max(2.2, launchBase)));
-              y = Math.max(y, getGroundHeight(x, z, mapId) + 0.12);
+            if (extremePhysics && !glancing && normalImpact > 16.0) {
+              const speedFactor = Math.min(1.4, Math.max(0.5, totalSpd / 60));
+              const launchBase = Math.min(7.2, (cappedImpact - 12) * 0.11 * (0.7 + speedFactor * 0.3));
+              vy = Math.min(9.5, Math.max(vy, Math.max(1.6, launchBase)));
+              y = Math.max(y, getGroundHeight(x, z, mapId) + 0.14);
               grounded = false;
 
-              // Moderate suspension tilt on heavy head-on impacts without nose-standing flip glitches
+              // Controlled suspension jolt on wall impacts — NEVER flips car 90° nose-down into ground
               const hitFromFront = (nx * nFwdX + nz * nFwdZ) < -0.25;
-              const pitchTorque = (hitFromFront ? -1 : 0.75) * Math.min(2.2, (cappedImpact - 10) * 0.038 * speedFactor);
-              const rollTorque = spinSign * Math.min(2.8, (cappedImpact - 10) * 0.048 * speedFactor);
-              airPitchRate = Math.max(-3.6, Math.min(3.6, airPitchRate + pitchTorque));
-              airRollRate = Math.max(-4.2, Math.min(4.2, airRollRate + rollTorque));
+              const pitchTorque = (hitFromFront ? -1 : 0.7) * Math.min(1.05, (cappedImpact - 12) * 0.018 * speedFactor);
+              const rollTorque = spinSign * Math.min(1.25, (cappedImpact - 12) * 0.022 * speedFactor);
+              airPitchRate = Math.max(-1.6, Math.min(1.6, airPitchRate + pitchTorque));
+              airRollRate = Math.max(-1.9, Math.min(1.9, airRollRate + rollTorque));
               angularVelocity = Math.max(
-                -3.0,
-                Math.min(3.0, angularVelocity + spinSign * Math.min(2.0, cappedImpact * 0.06)),
+                -2.6,
+                Math.min(2.6, angularVelocity + spinSign * Math.min(1.4, cappedImpact * 0.045)),
               );
             } else if (!glancing && normalImpact > 18.0) {
-              vy = Math.max(vy, Math.min(5.5, (cappedImpact - 12) * 0.12));
-              y = Math.max(y, getGroundHeight(x, z, mapId) + 0.08);
+              vy = Math.max(vy, Math.min(4.8, (cappedImpact - 12) * 0.09));
+              y = Math.max(y, getGroundHeight(x, z, mapId) + 0.1);
               grounded = false;
             }
             bodyRoll = Math.max(
               -0.08,
-              Math.min(0.08, bodyRoll + spinSign * Math.min(0.055, cappedImpact * 0.003)),
+              Math.min(0.08, bodyRoll + spinSign * Math.min(0.05, cappedImpact * 0.0028)),
             );
             if (!isSscThrust) {
               bodyPitch = Math.max(
                 -0.065,
-                Math.min(0.065, bodyPitch - Math.min(0.045, cappedImpact * 0.0025)),
+                Math.min(0.065, bodyPitch - Math.min(0.04, cappedImpact * 0.0022)),
               );
             }
 
@@ -843,11 +855,11 @@ export function stepVehiclePhysics(
       }
     }
 
-    // Mid-air continuous rotational inertia & aerodynamic damping (zero canned animations)
+    // Mid-air controlled rotational bounce — clamped so car never stands vertically or pierces floor
     if (!grounded && extremePhysics) {
-      airPitch += airPitchRate * subDt;
-      airRoll += airRollRate * subDt;
-      const airAngDamp = Math.exp(-0.28 * subDt);
+      airPitch = Math.max(-0.32, Math.min(0.32, airPitch + airPitchRate * subDt));
+      airRoll = Math.max(-0.36, Math.min(0.36, airRoll + airRollRate * subDt));
+      const airAngDamp = Math.exp(-1.6 * subDt);
       airPitchRate *= airAngDamp;
       airRollRate *= airAngDamp;
     }
@@ -884,62 +896,27 @@ export function stepVehiclePhysics(
         }
 
         if (extremePhysics && wasAirborne) {
-          const isRoofOrBodyImpact = uprightDot < 0.25;
-          const isTwoWheelImpact = !isRoofOrBodyImpact && (absCosR < 0.82 || absCosP < 0.82);
-
-          if (isRoofOrBodyImpact) {
-            // Roof / side body impact: strong scrape deceleration, tumble torque & bounce (no auto-upright!)
-            const scrapeDamp = Math.exp(-3.4 * subDt - Math.min(0.24, impactSpeed * 0.012));
-            vx *= scrapeDamp;
-            vz *= scrapeDamp;
-            maxCollisionImpulse = Math.max(maxCollisionImpulse, impactSpeed * 1.15);
-
-            const rollSign = Math.sin(airRoll) >= 0 ? -1 : 1;
-            airRollRate = Math.max(-6.5, Math.min(6.5, airRollRate * 0.55 + rollSign * Math.min(2.6, impactSpeed * 0.12)));
-            airPitchRate = Math.max(-5.5, Math.min(5.5, airPitchRate * 0.52));
-
-            if (impactSpeed > 5.8) {
-              y = groundY + 0.1;
-              vy = Math.min(14, impactSpeed * 0.34);
-              grounded = false;
-            } else {
-              y = groundY;
-              vy = 0;
-              grounded = true;
-            }
-          } else if (isTwoWheelImpact) {
-            // 2-wheel landing: absorb partial energy, generate counter-torque & elastic hop
+          // Clean upright/two-wheel landing absorption with zero upside-down ground-trap glitch
+          if (absCosR < 0.9 || absCosP < 0.9) {
             const tiltSign = Math.sin(airRoll) >= 0 ? 1 : -1;
             const pitchSign = Math.sin(airPitch) >= 0 ? 1 : -1;
-            airRollRate -= tiltSign * Math.min(4.2, 1.4 + impactSpeed * 0.14);
-            airPitchRate -= pitchSign * Math.min(3.8, 1.2 + impactSpeed * 0.12);
-            if (impactSpeed > 7.5) {
-              y = groundY + 0.09;
-              vy = Math.min(13, impactSpeed * 0.3);
-              grounded = false;
-            } else {
-              y = groundY;
-              vy = 0;
-              grounded = true;
-            }
+            airRollRate -= tiltSign * Math.min(3.5, 1.5 + impactSpeed * 0.12);
+            airPitchRate -= pitchSign * Math.min(3.2, 1.4 + impactSpeed * 0.1);
+          }
+          if (impactSpeed > 9.5) {
+            y = groundY + 0.1;
+            vy = Math.min(10, impactSpeed * 0.24);
+            grounded = false;
+            airPitchRate *= 0.35;
+            airRollRate *= 0.35;
           } else {
-            // 4-wheel landing: suspension absorbs shock; heavy drops rebound naturally
-            if (impactSpeed > 9.5) {
-              y = groundY + 0.09;
-              vy = Math.min(12, impactSpeed * 0.28);
-              grounded = false;
-              airPitchRate *= 0.4;
-              airRollRate *= 0.4;
-            } else {
-              y = groundY;
-              vy = 0;
-              grounded = true;
-              airPitchRate *= 0.25;
-              airRollRate *= 0.25;
-            }
+            y = groundY;
+            vy = 0;
+            grounded = true;
+            airPitchRate *= 0.2;
+            airRollRate *= 0.2;
           }
         } else {
-          // Non-extreme fallback: damped suspension rebound on hard landing
           if (wasAirborne && impactSpeed > 13.5) {
             y = groundY + 0.09;
             vy = impactSpeed * 0.22;
@@ -958,35 +935,27 @@ export function stepVehiclePhysics(
       vy = 0;
       grounded = true;
       if (extremePhysics) {
-        // Post-landing physics settle naturally via ground reaction & scrape friction — no abrupt auto-upright snap!
-        const normP = Math.atan2(Math.sin(airPitch), Math.cos(airPitch));
-        const normR = Math.atan2(Math.sin(airRoll), Math.cos(airRoll));
-        const uprightCos = Math.cos(normP) * Math.cos(normR);
-        if (uprightCos > 0.35) {
-          // Upright on 4/2 wheels: suspension & gravity right the springs smoothly while rolling
-          airPitchRate += (-normP * 14 - airPitchRate * 5.2) * subDt;
-          airRollRate += (-normR * 14 - airRollRate * 5.2) * subDt;
-          airPitch = normP + airPitchRate * subDt;
-          airRoll = normR + airRollRate * subDt;
-          if (Math.abs(airPitch) < 0.015 && Math.abs(airPitchRate) < 0.08) {
-            airPitch = 0;
-            airPitchRate = 0;
-          }
-          if (Math.abs(airRoll) < 0.015 && Math.abs(airRollRate) < 0.08) {
-            airRoll = 0;
-            airRollRate = 0;
-          }
-        } else {
-          // Resting/sliding on roof or side: stays overturned naturally with ground scrape drag
-          airPitchRate *= Math.exp(-6.0 * subDt);
-          airRollRate *= Math.exp(-6.0 * subDt);
-          airPitch += airPitchRate * subDt;
-          airRoll += airRollRate * subDt;
-          const roofSlideDrag = Math.exp(-2.8 * subDt);
-          vx *= roofSlideDrag;
-          vz *= roofSlideDrag;
+        // Always smoothly spring back to level upright on wheels so vehicle never gets stuck tilted or slowed
+        const normP = Math.max(-0.32, Math.min(0.32, Math.atan2(Math.sin(airPitch), Math.cos(airPitch))));
+        const normR = Math.max(-0.36, Math.min(0.36, Math.atan2(Math.sin(airRoll), Math.cos(airRoll))));
+        airPitchRate += (-normP * 20 - airPitchRate * 6.5) * subDt;
+        airRollRate += (-normR * 20 - airRollRate * 6.5) * subDt;
+        airPitch = Math.max(-0.32, Math.min(0.32, normP + airPitchRate * subDt));
+        airRoll = Math.max(-0.36, Math.min(0.36, normR + airRollRate * subDt));
+        if (Math.abs(airPitch) < 0.015 && Math.abs(airPitchRate) < 0.08) {
+          airPitch = 0;
+          airPitchRate = 0;
+        }
+        if (Math.abs(airRoll) < 0.015 && Math.abs(airRollRate) < 0.08) {
+          airRoll = 0;
+          airRollRate = 0;
         }
       }
+    }
+    // Hard safety clamp: vehicle bottom NEVER drops underground beneath terrain surface
+    if (y < groundY) {
+      y = groundY;
+      if (vy < 0) vy = 0;
     }
 
     const slipAngleRatio =

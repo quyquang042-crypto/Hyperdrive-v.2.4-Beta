@@ -55,7 +55,8 @@ import {
   SpaceDestinationId,
   SpeedUnitMode,
 } from '../game/types';
-import { ZONES } from '../game/worldData';
+import { ZONES, getMapWindingRoadX, getNearestHighwayLine } from '../game/worldData';
+import { getCosmicRoadCenterX } from '../game/cosmicFrontier';
 import { AdminNameBadge } from './AdminNameBadge';
 import { WalkingHud } from './WalkingHud';
 
@@ -67,6 +68,7 @@ interface DrivingHudProps {
   onCycleCamera: () => void;
   onPause: () => void;
   onResetCar: () => void;
+  onRefreshToNearestRoad?: () => void;
   onOpenMap: () => void;
   onOpenModels: () => void;
   onOpenMultiplayer: () => void;
@@ -467,6 +469,7 @@ export const DrivingHud: React.FC<DrivingHudProps> = React.memo(({
   onCycleCamera,
   onPause,
   onResetCar,
+  onRefreshToNearestRoad,
   onOpenMap,
   onOpenModels,
   onOpenMultiplayer,
@@ -758,13 +761,34 @@ export const DrivingHud: React.FC<DrivingHudProps> = React.memo(({
         swapSides: false,
       };
   const effectiveBtnScale = controls.buttonSize * hudLayout.scale;
-  const steeringScaleStyle = {
-    transform: `translate(${hudLayout.steeringOffsetX}px, ${hudLayout.buttonOffsetY}px) scale(${effectiveBtnScale})`,
-    opacity: hud.uiHidden ? 0 : controls.buttonOpacity,
+  const elMap = hudLayout.elements;
+  const steerEl = elMap?.steer_left;
+  const gasEl = elMap?.gas;
+  const miniEl = elMap?.minimap;
+  const speedoEl = elMap?.speedometer;
+
+  const steeringScaleStyle: React.CSSProperties = {
+    transform: `translate(${hudLayout.steeringOffsetX + (steerEl ? Math.round((steerEl.xPct - 10) * 3.2) : 0)}px, ${hudLayout.buttonOffsetY + (steerEl ? Math.round((steerEl.yPct - 84) * 2.4) : 0)}px) scale(${effectiveBtnScale * (steerEl?.scale ?? 1)})`,
+    opacity: hud.uiHidden || steerEl?.visible === false ? 0 : controls.buttonOpacity * (steerEl?.opacity ?? 1),
+    display: steerEl?.visible === false ? 'none' : undefined,
   };
-  const pedalsScaleStyle = {
-    transform: `translate(${hudLayout.pedalsOffsetX}px, ${hudLayout.buttonOffsetY}px) scale(${effectiveBtnScale})`,
-    opacity: hud.uiHidden ? 0 : controls.buttonOpacity,
+  const pedalsScaleStyle: React.CSSProperties = {
+    transform: `translate(${hudLayout.pedalsOffsetX + (gasEl ? Math.round((gasEl.xPct - 91) * 3.2) : 0)}px, ${hudLayout.buttonOffsetY + (gasEl ? Math.round((gasEl.yPct - 80) * 2.4) : 0)}px) scale(${effectiveBtnScale * (gasEl?.scale ?? 1)})`,
+    opacity: hud.uiHidden || gasEl?.visible === false ? 0 : controls.buttonOpacity * (gasEl?.opacity ?? 1),
+    display: gasEl?.visible === false ? 'none' : undefined,
+  };
+  const minimapCustomStyle: React.CSSProperties | undefined = miniEl
+    ? {
+        transform: `scale(${miniEl.scale})`,
+        transformOrigin: 'top left',
+        opacity: miniEl.visible ? miniEl.opacity : 0,
+        display: miniEl.visible ? undefined : 'none',
+      }
+    : undefined;
+  const speedoCustomStyle: React.CSSProperties = {
+    transform: `translate(${speedoEl ? Math.round((speedoEl.xPct - 50) * 3.5) : 0}px, ${speedoEl ? Math.round((speedoEl.yPct - 88) * 2.2) : 0}px) scale(${hudLayout.speedoScale * (speedoEl?.scale ?? 1)})`,
+    opacity: speedoEl?.visible === false ? 0 : (speedoEl?.opacity ?? 1),
+    display: speedoEl?.visible === false ? 'none' : undefined,
   };
   const currentTrackName =
     MUSIC_TRACKS.find((t) => t.id === hud.musicStyle)?.name ?? 'Music';
@@ -1333,28 +1357,86 @@ export const DrivingHud: React.FC<DrivingHudProps> = React.memo(({
                 e.currentTarget.blur();
                 onOpenMap();
               }}
+              style={minimapCustomStyle}
               aria-label="Open World Map"
-              className={`pointer-events-auto relative w-[72px] h-[72px] bg-zinc-950/88 border border-zinc-700/80 overflow-hidden shrink-0 cursor-pointer hover:border-amber-400/70 transition-colors ${
+              className={`pointer-events-auto relative w-[78px] h-[78px] bg-zinc-950/92 border border-cyan-500/45 overflow-hidden shrink-0 cursor-pointer hover:border-amber-400/80 transition-colors shadow-lg ${
                 hudLayout.minimapCorner === 'top-right' ? 'rounded-r-lg' : 'rounded-l-lg'
               }`}
             >
-              <svg viewBox="0 0 72 72" className="w-full h-full">
-                <MinimapStaticLayer mapId={hud.mapId} />
+              <svg viewBox="-120 -120 240 240" className="w-full h-full">
+                {/* Radar grid rings */}
+                <circle cx="0" cy="0" r="102" fill="rgba(9,13,22,0.9)" stroke="#1e293b" strokeWidth="2" />
+                <circle cx="0" cy="0" r="68" fill="none" stroke="#1e293b" strokeWidth="1.5" strokeDasharray="6 6" />
+                <circle cx="0" cy="0" r="34" fill="none" stroke="#1e293b" strokeWidth="1.5" />
+                {/* Live world-relative road curve & surroundings */}
+                {(() => {
+                  const roadPts: string[] = [];
+                  const isWinding =
+                    hud.mapId === 'mountain' ||
+                    hud.mapId === 'tropical_jungle' ||
+                    hud.mapId === 'alpine_coast' ||
+                    hud.mapId === 'endless_cave' ||
+                    hud.mapId === 'serpent_canyon' ||
+                    hud.mapId === 'neon_pass' ||
+                    hud.mapId === 'cosmic_frontier';
+                  if (isWinding) {
+                    for (let dz = -180; dz <= 180; dz += 20) {
+                      const wz = hud.playerZ + dz;
+                      const rx =
+                        hud.mapId === 'cosmic_frontier'
+                          ? getCosmicRoadCenterX(wz)
+                          : getMapWindingRoadX(wz, hud.mapId);
+                      const lx = (rx - hud.playerX) * 0.62;
+                      const lz = dz * 0.62;
+                      roadPts.push(`${lx.toFixed(1)},${lz.toFixed(1)}`);
+                    }
+                    return (
+                      <>
+                        <polyline points={roadPts.join(' ')} fill="none" stroke="#334155" strokeWidth="24" strokeLinecap="round" strokeLinejoin="round" />
+                        <polyline points={roadPts.join(' ')} fill="none" stroke="#38bdf8" strokeWidth="2.5" strokeDasharray="8 8" />
+                      </>
+                    );
+                  }
+                  const ns = (getNearestHighwayLine(hud.playerX) - hud.playerX) * 0.62;
+                  const ew = (getNearestHighwayLine(hud.playerZ) - hud.playerZ) * 0.62;
+                  return (
+                    <>
+                      <line x1={ns} y1="-120" x2={ns} y2="120" stroke="#334155" strokeWidth="22" />
+                      <line x1="-120" y1={ew} x2="120" y2={ew} stroke="#334155" strokeWidth="22" />
+                      <line x1={ns} y1="-120" x2={ns} y2="120" stroke="#f59e0b" strokeWidth="2" strokeDasharray="7 7" />
+                      <line x1="-120" y1={ew} x2="120" y2={ew} stroke="#f59e0b" strokeWidth="2" strokeDasharray="7 7" />
+                    </>
+                  );
+                })()}
+                {/* Nearby players / peers within radar radius */}
+                {(hud.minimapNearby ?? []).map((pt, idx) => (
+                  <circle
+                    key={idx}
+                    cx={Math.max(-110, Math.min(110, pt.x * 0.55))}
+                    cy={Math.max(-110, Math.min(110, pt.z * 0.55))}
+                    r="6"
+                    fill={pt.kind === 'peer' ? '#22c55e' : '#ef4444'}
+                  />
+                ))}
+                {/* Checkpoint marker */}
                 {hud.challenge.checkpointX !== undefined &&
                   hud.challenge.checkpointZ !== undefined && (
                     <circle
-                      cx={mapCoord(hud.challenge.checkpointX)}
-                      cy={mapCoord(hud.challenge.checkpointZ)}
-                      r="3"
+                      cx={Math.max(-110, Math.min(110, (hud.challenge.checkpointX - hud.playerX) * 0.5))}
+                      cy={Math.max(-110, Math.min(110, (hud.challenge.checkpointZ - hud.playerZ) * 0.5))}
+                      r="9"
                       fill="#06b6d4"
+                      stroke="#ffffff"
+                      strokeWidth="2.5"
                     />
                   )}
-                <g transform={`translate(${px}, ${pz}) rotate(${(-hud.playerHeading * 180) / Math.PI})`}>
-                  <polygon points="0,-4.5 3.2,3.5 0,1.8 -3.2,3.5" fill="#f59e0b" />
+                {/* Centered rotating player arrow */}
+                <g transform={`rotate(${(-hud.playerHeading * 180) / Math.PI})`}>
+                  <polygon points="0,-16 11,12 0,6 -11,12" fill="#f59e0b" stroke="#090d16" strokeWidth="2" />
                 </g>
               </svg>
-              <span className="absolute bottom-0.5 right-1 text-[8px] font-bold text-zinc-400">
-                MAP
+              <span className="absolute bottom-0.5 right-1 text-[7.5px] font-bold text-cyan-300/90 tracking-wider">
+                RADAR
               </span>
             </button>
 
@@ -1712,21 +1794,40 @@ export const DrivingHud: React.FC<DrivingHudProps> = React.memo(({
               </div>
             )}
 
-            {/* EXIT CAR / EXIT HELI moved directly below TIMER (hidden for Super Human & Sấm sét) */}
-            {hud.canExitVehicle && !isSpecialForm && (
-              <button
-                type="button"
-                tabIndex={-1}
-                data-testid="exit-car-btn"
-                onClick={(e) => {
-                  e.currentTarget.blur();
-                  onExitVehicle();
-                }}
-                className="pointer-events-auto w-[72px] h-7 rounded-md bg-emerald-500 hover:bg-emerald-400 text-zinc-950 font-bold text-[9px] tracking-wider flex items-center justify-center gap-1 shadow-lg cursor-pointer"
-              >
-                <LogOut className="w-3 h-3 shrink-0" />
-                <span>{isAircraft ? 'EXIT JET' : isHelicopter ? 'EXIT HELI' : 'EXIT CAR'}</span>
-              </button>
+            {/* EXIT CAR + compact Refresh-to-Nearest-Road button */}
+            {!isSpecialForm && (
+              <div className="pointer-events-auto flex items-center gap-1">
+                {hud.canExitVehicle && (
+                  <button
+                    type="button"
+                    data-testid="exit-car-btn"
+                    onClick={(e) => {
+                      e.currentTarget.blur();
+                      onExitVehicle();
+                    }}
+                    className="h-7 px-2 rounded-md bg-emerald-500 hover:bg-emerald-400 text-zinc-950 font-bold text-[9px] tracking-wider flex items-center justify-center gap-1 shadow-lg cursor-pointer whitespace-nowrap"
+                  >
+                    <LogOut className="w-3 h-3 shrink-0" />
+                    <span>{isAircraft ? 'EXIT JET' : isHelicopter ? 'EXIT HELI' : 'EXIT CAR'}</span>
+                  </button>
+                )}
+                {onRefreshToNearestRoad && (
+                  <button
+                    type="button"
+                    tabIndex={-1}
+                    data-testid="hud-refresh-road-btn"
+                    title="Đưa xe về mặt đường gần nhất (giữ nguyên km & vàng)"
+                    onClick={(e) => {
+                      e.currentTarget.blur();
+                      onRefreshToNearestRoad();
+                    }}
+                    className="h-7 px-2 rounded-md bg-zinc-900/92 hover:bg-zinc-800 border border-cyan-400/60 text-cyan-200 font-bold text-[9px] tracking-wider flex items-center justify-center gap-1 shadow-lg cursor-pointer whitespace-nowrap"
+                  >
+                    <RotateCcw className="w-3 h-3 text-cyan-300 shrink-0" />
+                    <span>Refresh</span>
+                  </button>
+                )}
+              </div>
             )}
 
             {stopwatchOpen && (
@@ -2702,7 +2803,7 @@ export const DrivingHud: React.FC<DrivingHudProps> = React.memo(({
           ) : (
             <div
               data-testid="speed-info-panel"
-              style={{ transform: `scale(${hudLayout.speedoScale})` }}
+              style={speedoCustomStyle}
               className={`relative pointer-events-auto origin-bottom rounded-xl border bg-zinc-950/88 flex flex-col items-center transition-opacity ${
                 hud.cameraMode === 'cockpit'
                   ? 'px-2.5 py-1 min-w-[168px] sm:min-w-[198px]'
@@ -3186,15 +3287,24 @@ export const DrivingHud: React.FC<DrivingHudProps> = React.memo(({
 
               {/* Nitro / Turbine / Scramjet Bar */}
               <div className="w-full mt-1 flex items-center gap-1.5">
-                <span className="text-[8px] font-bold text-sky-400 tracking-wider">
-                  {isAircraft ? 'SCRAM' : isHelicopter ? 'TURB' : 'N2O'}
+                <span className="text-[8px] font-bold text-cyan-300 tracking-wider whitespace-nowrap">
+                  {isAircraft
+                    ? 'SCRAM'
+                    : isHelicopter
+                      ? 'TURB'
+                      : `N2O L${hud.nitroLevel ?? 1}`}
                 </span>
-                <div className="flex-1 h-1 rounded-full bg-zinc-800 overflow-hidden">
+                <div className="flex-1 h-1.5 rounded-full bg-zinc-800 overflow-hidden">
                   <div
-                    className={`h-full ${hud.nitroActive ? 'bg-amber-400' : 'bg-sky-400'}`}
+                    className={`h-full transition-all duration-75 ${hud.nitroActive ? 'bg-amber-400' : 'bg-cyan-400'}`}
                     style={{ width: `${isAircraft || isHelicopter ? rpmPct : hud.nitroEnergy}%` }}
                   />
                 </div>
+                {!isAircraft && !isHelicopter && (
+                  <span className="text-[7.5px] font-mono-tabular text-zinc-400 whitespace-nowrap">
+                    {hud.nitroRawEnergy ?? Math.round((hud.nitroEnergy / 100) * 1000)}
+                  </span>
+                )}
               </div>
             </div>
           )}

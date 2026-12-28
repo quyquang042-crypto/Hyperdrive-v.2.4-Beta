@@ -77,6 +77,7 @@ import {
   loadGold,
   loadHyperdriverX14Unlocked,
   loadLocalPlayerProfile,
+  loadNitroLevel,
   loadOwnedShopItems,
   loadPlaytimeSeconds,
   loadSelectedMap,
@@ -92,6 +93,7 @@ import {
   saveGold,
   saveHyperdriverX14Unlocked,
   saveLocalPlayerProfile,
+  saveNitroLevel,
   saveOwnedShopItems,
   savePlaytimeSeconds,
   saveSelectedMap,
@@ -301,6 +303,7 @@ export default function App() {
   );
   const [activeTheme, setActiveTheme] = useState<ThemeId>(() => loadActiveTheme());
   const [titleBg, setTitleBg] = useState<TitleBgStyleId>(() => loadTitleBackground());
+  const [nitroLevel, setNitroLevel] = useState<number>(() => loadNitroLevel());
   const [localProfile, setLocalProfile] = useState<LocalPlayerProfile>(() =>
     loadLocalPlayerProfile(),
   );
@@ -1940,6 +1943,30 @@ export default function App() {
   const handleResetCar = useCallback(() => {
     engineRef.current?.resetVehicleOnRoad();
   }, []);
+
+  const handleRefreshToNearestRoad = useCallback(() => {
+    engineRef.current?.refreshToNearestRoad();
+  }, []);
+
+  const handleUpgradeNitro = useCallback((): { ok: boolean; message: string } => {
+    if (nitroLevel >= 10) {
+      return { ok: false, message: 'Nitro đã đạt cấp tối đa (Lv.10).' };
+    }
+    const cost = 10 * Math.pow(2, nitroLevel - 1);
+    if (gold < cost) {
+      return { ok: false, message: `Cần ${cost.toLocaleString()}G để nâng cấp.` };
+    }
+    const nextLevel = nitroLevel + 1;
+    setGold((prev) => {
+      const updated = Math.max(0, prev - cost);
+      saveGold(updated);
+      return updated;
+    });
+    setNitroLevel(nextLevel);
+    saveNitroLevel(nextLevel);
+    engineRef.current?.setNitroLevel(nextLevel);
+    return { ok: true, message: `Đã nâng cấp Nitro lên Lv.${nextLevel}!` };
+  }, [gold, nitroLevel]);
   const handleOpenMapModal = useCallback(() => setSubModal('map'), []);
   const handleToggleModels = useCallback(() => setModelLibraryOpen((prev) => !prev), []);
   const handleCloseModels = useCallback(() => setModelLibraryOpen(false), []);
@@ -2372,6 +2399,7 @@ export default function App() {
           onCycleCamera={handleCycleCamera}
           onPause={handlePause}
           onResetCar={handleResetCar}
+          onRefreshToNearestRoad={handleRefreshToNearestRoad}
           onOpenMap={handleOpenMapModal}
           onOpenModels={handleToggleModels}
           onOpenMultiplayer={() => setSubModal('multiplayer')}
@@ -2507,6 +2535,8 @@ export default function App() {
           onOpenShop={() => setSubModal('shop')}
           onClose={handleCloseSubModal}
           onDriveNow={handlePlay}
+          nitroLevel={nitroLevel}
+          onUpgradeNitro={handleUpgradeNitro}
         />
       )}
 
@@ -2726,7 +2756,7 @@ export default function App() {
       {showIntro && (
         <IntroOverlay
           onComplete={handleCompleteIntro}
-          onRequestAudio={handleRequestIntroAudio}
+          onUnlockAudio={handleRequestIntroAudio}
         />
       )}
 

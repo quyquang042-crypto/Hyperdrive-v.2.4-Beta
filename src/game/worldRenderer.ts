@@ -3760,11 +3760,11 @@ export class WorldStreamingSystem {
       let cosmicBoostIdx = 0;
       let cosmicPortalIdx = 0;
 
-      const roadSpan = this.lastViewDistance === 'ultra' ? 2800 : this.lastViewDistance === 'far' ? 1600 : 950;
+      const roadSpan = this.lastViewDistance === 'ultra' ? 4200 : this.lastViewDistance === 'far' ? 2200 : this.lastViewDistance === 'medium' ? 1350 : 900;
       const forwardShiftZ =
-        hasDir && speedMs >= 15000 ? dirZ * Math.min(roadSpan * 0.35, 420) : 0;
-      const bandZMin = Math.min(playerZ - 320, playerZ + forwardShiftZ - roadSpan);
-      const bandZMax = Math.max(playerZ + 320, playerZ + forwardShiftZ + roadSpan);
+        hasDir && speedMs >= 15000 ? dirZ * Math.min(roadSpan * 0.35, 620) : 0;
+      const bandZMin = Math.min(playerZ - 360, playerZ + forwardShiftZ - roadSpan);
+      const bandZMax = Math.max(playerZ + 360, playerZ + forwardShiftZ + roadSpan);
       if (activeMap === 'cosmic_frontier') {
         const zMin = bandZMin;
         const zMax = bandZMax;
@@ -3855,8 +3855,9 @@ export class WorldStreamingSystem {
         const zMax = bandZMax;
         let z = Math.floor(zMin / 12) * 12;
         while (z <= zMax && mountainTrailIdx < 480) {
-          const nearPlayer = Math.abs(z - playerZ) <= 900;
-          const stepZ = nearPlayer ? 12 : 36;
+          const distAhead = Math.abs(z - playerZ);
+          const nearPlayer = distAhead <= 900;
+          const stepZ = nearPlayer ? 12 : distAhead <= 1900 ? 36 : 72;
           const x1 = getMapWindingRoadX(z, 'mountain');
           const x2 = getMapWindingRoadX(z + stepZ, 'mountain');
           const midZ = z + stepZ * 0.5;
@@ -3891,7 +3892,7 @@ export class WorldStreamingSystem {
               roll,
               0.62,
               1,
-              Math.max(0.75, segLen * 1.05),
+              Math.max(0.75, segLen * 1.12),
             );
           } else {
             writeEulerInstanced(
@@ -3905,7 +3906,7 @@ export class WorldStreamingSystem {
               roll,
               1,
               1,
-              Math.max(0.76, segLen * 1.2),
+              Math.max(0.8, segLen * 1.24),
             );
           }
           z += stepZ;
@@ -3918,8 +3919,9 @@ export class WorldStreamingSystem {
         const zMax = bandZMax;
         let z = Math.floor(zMin / 24) * 24;
         while (z <= zMax && curvedIdx < 480) {
-          const nearPlayer = Math.abs(z - playerZ) <= 950;
-          const stepZ = nearPlayer ? 24 : 48;
+          const distAhead = Math.abs(z - playerZ);
+          const nearPlayer = distAhead <= 950;
+          const stepZ = nearPlayer ? 24 : distAhead <= 2100 ? 48 : 96;
           const x1 = getMapWindingRoadX(z, activeMap);
           const x2 = getMapWindingRoadX(z + stepZ, activeMap);
           const midX = (x1 + x2) * 0.5;
@@ -4616,7 +4618,7 @@ export class WorldStreamingSystem {
     }
 
     const highwayScale =
-      viewDistance === 'ultra' ? 2.6 : viewDistance === 'far' ? 1.55 : 1.0;
+      viewDistance === 'ultra' ? 3.2 : viewDistance === 'far' ? 1.95 : viewDistance === 'medium' ? 1.35 : 1.0;
 
     if (this.nsHighwayMesh.visible) {
       const nsSpine =

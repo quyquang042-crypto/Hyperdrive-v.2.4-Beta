@@ -1,5 +1,6 @@
 import React from 'react';
-import { Camera, Check, Coins, DoorOpen, Lock, RotateCw, ShoppingBag, Sparkles, Volume2, X } from 'lucide-react';
+import { Camera, Check, Coins, DoorOpen, Eye, EyeOff, Flame, Lock, RotateCw, ShoppingBag, Sparkles, X } from 'lucide-react';
+import { getNitroLevelStats, MAX_NITRO_LEVEL } from '../game/nitroSystem';
 import { SHOP_ITEMS } from '../game/shopData';
 import {
   EquippedAccessoryId,
@@ -41,6 +42,8 @@ interface GarageModalProps {
   onOpenShop: () => void;
   onClose: () => void;
   onDriveNow: () => void;
+  nitroLevel?: number;
+  onUpgradeNitro?: () => { ok: boolean; message: string };
 }
 
 const FINISHES: { id: PaintFinish; label: string }[] = [
@@ -107,9 +110,14 @@ export const GarageModal: React.FC<GarageModalProps> = ({
   onOpenShop,
   onClose,
   onDriveNow,
+  nitroLevel = 1,
+  onUpgradeNitro,
 }) => {
   const [tab, setTab] = React.useState<'vehicles' | 'paint' | 'aero' | 'stance'>('vehicles');
   const [buyFeedback, setBuyFeedback] = React.useState<{ ok: boolean; message: string } | null>(null);
+  const [nitroFeedback, setNitroFeedback] = React.useState<{ ok: boolean; message: string } | null>(null);
+  const [panoramicView, setPanoramicView] = React.useState(false);
+  const nitroStats = getNitroLevelStats(nitroLevel);
   React.useEffect(() => {
     setBuyFeedback(null);
   }, [selectedVehicleId]);
@@ -141,6 +149,25 @@ export const GarageModal: React.FC<GarageModalProps> = ({
   const accessoryNames = equippedAccessories
     .map((accId) => SHOP_ITEMS.find((s) => s.accessoryId === accId)?.name)
     .filter((name): name is string => Boolean(name));
+
+  if (panoramicView) {
+    return (
+      <div
+        data-testid="garage-modal-panoramic"
+        className="fixed inset-0 z-30 pointer-events-none flex items-end justify-center pb-5 px-4"
+      >
+        <button
+          type="button"
+          data-testid="garage-exit-panoramic-btn"
+          onClick={() => setPanoramicView(false)}
+          className="pointer-events-auto px-4 py-2 rounded-xl bg-zinc-950/90 hover:bg-zinc-900 border border-cyan-400/60 text-cyan-200 font-display font-bold text-xs tracking-wider uppercase flex items-center gap-2 shadow-2xl cursor-pointer transition-colors"
+        >
+          <Eye className="w-4 h-4 text-cyan-300" />
+          <span>Hiện lại UI Garage</span>
+        </button>
+      </div>
+    );
+  }
 
   return (
     <div
@@ -251,36 +278,13 @@ export const GarageModal: React.FC<GarageModalProps> = ({
 
           <button
             type="button"
-            data-testid="garage-engine-rev-btn"
-            onClick={() => {
-              try {
-                const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-                if (!AudioCtx) return;
-                const ctx = new AudioCtx();
-                const osc = ctx.createOscillator();
-                const gain = ctx.createGain();
-                osc.type = activeSpec.id === 'ssc_thrust' ? 'sawtooth' : 'triangle';
-                const baseFreq = activeSpec.id === 'ssc_thrust' ? 68 : activeSpec.vehicleType === 'motorcycle' ? 140 : 92;
-                osc.frequency.setValueAtTime(baseFreq, ctx.currentTime);
-                osc.frequency.exponentialRampToValueAtTime(baseFreq * 3.1, ctx.currentTime + 0.35);
-                osc.frequency.exponentialRampToValueAtTime(baseFreq * 1.1, ctx.currentTime + 0.72);
-                gain.gain.setValueAtTime(0.001, ctx.currentTime);
-                gain.gain.linearRampToValueAtTime(0.14, ctx.currentTime + 0.08);
-                gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.78);
-                osc.connect(gain);
-                gain.connect(ctx.destination);
-                osc.start();
-                osc.stop(ctx.currentTime + 0.8);
-                window.setTimeout(() => void ctx.close().catch(() => {}), 900);
-              } catch {
-                // ignore audio errors
-              }
-            }}
-            className="px-2.5 py-1.5 rounded-lg border bg-zinc-950/90 hover:bg-zinc-800 border-amber-400/50 text-amber-300 text-xs font-semibold flex items-center gap-1 cursor-pointer whitespace-nowrap"
-            title="Preview engine rev"
+            data-testid="garage-panoramic-btn"
+            onClick={() => setPanoramicView(true)}
+            className="px-2.5 py-1.5 rounded-lg border bg-zinc-950/90 hover:bg-zinc-800 border-cyan-400/55 text-cyan-200 text-xs font-semibold flex items-center gap-1 cursor-pointer whitespace-nowrap"
+            title="Xem toàn cảnh xe không bị che UI"
           >
-            <Volume2 className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Rev</span>
+            <EyeOff className="w-3.5 h-3.5 text-cyan-300" />
+            <span>Xem toàn cảnh</span>
           </button>
 
           {isLocked ? (
@@ -894,6 +898,59 @@ export const GarageModal: React.FC<GarageModalProps> = ({
                   className="w-full accent-amber-500"
                 />
               </div>
+            </div>
+          </div>
+        )}
+
+        {/* Nitro Upgrade System (Lv 1..10, 10G doubling each level) */}
+        {onUpgradeNitro && (
+          <div
+            data-testid="garage-nitro-upgrade-card"
+            className="mt-2 pt-2 border-t border-zinc-800/90 flex flex-wrap items-center justify-between gap-2 text-xs"
+          >
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="w-7 h-7 rounded-lg bg-cyan-500/15 border border-cyan-400/45 flex items-center justify-center shrink-0">
+                <Flame className="w-4 h-4 text-cyan-300" />
+              </span>
+              <div className="min-w-0 leading-tight">
+                <div className="font-bold text-white flex items-center gap-1.5">
+                  <span>Nitro Boost</span>
+                  <span className="px-1.5 py-0.5 rounded bg-cyan-500/20 border border-cyan-400/40 text-cyan-300 font-mono-tabular text-[10px]">
+                    Lv.{nitroStats.level}/{MAX_NITRO_LEVEL}
+                  </span>
+                </div>
+                <div className="text-[10px] text-zinc-300 font-mono-tabular">
+                  {nitroStats.maxEnergy.toLocaleString()} E · {nitroStats.durationSec}s · +{nitroStats.speedBoostPct}% SPD &amp; HP
+                </div>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2">
+              {nitroFeedback && (
+                <span className={`text-[10px] font-semibold ${nitroFeedback.ok ? 'text-emerald-400' : 'text-rose-400'}`}>
+                  {nitroFeedback.message}
+                </span>
+              )}
+              {nitroStats.nextUpgradeCostGold !== null ? (
+                <button
+                  type="button"
+                  data-testid="garage-upgrade-nitro-btn"
+                  disabled={gold < nitroStats.nextUpgradeCostGold}
+                  onClick={() => {
+                    const res = onUpgradeNitro();
+                    setNitroFeedback(res);
+                    window.setTimeout(() => setNitroFeedback(null), 2200);
+                  }}
+                  className="px-3 py-1.5 rounded-lg bg-gradient-to-r from-cyan-400 to-sky-500 hover:brightness-110 disabled:opacity-45 text-zinc-950 font-display font-extrabold text-[11px] flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                >
+                  <Coins className="w-3.5 h-3.5" />
+                  <span>Nâng cấp ({nitroStats.nextUpgradeCostGold.toLocaleString()}G)</span>
+                </button>
+              ) : (
+                <span className="px-2.5 py-1 rounded-lg bg-emerald-500/20 border border-emerald-400/50 text-emerald-300 font-bold text-[10.5px]">
+                  MAX Lv.10
+                </span>
+              )}
             </div>
           </div>
         )}

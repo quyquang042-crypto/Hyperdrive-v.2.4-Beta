@@ -30,6 +30,7 @@ const STORAGE_KEYS = {
   playtimeSeconds: 'hyperdrive_playtime_sec_v1',
   offlineSyncPending: 'hyperdrive_offline_sync_v1',
   titleBackground: 'hyperdrive_title_bg_v1',
+  nitroLevel: 'hyperdrive_nitro_level_v1',
 };
 
 export const DEFAULT_HUD_LAYOUT: HudLayoutConfig = {
@@ -66,6 +67,10 @@ export const DEFAULT_SETTINGS: GameSettings = {
     chromaticAberration: false,
     sharpeningLevel: 0.35,
     anisotropicFiltering: '8x',
+    antiAliasingMode: 'fxaa',
+    ambientOcclusion: true,
+    roadReflections: 'low',
+    skyDetail: 'cinematic',
   },
   audio: {
     masterVolume: 0.75,
@@ -142,22 +147,7 @@ export function loadSettings(): GameSettings {
   try {
     const raw = localStorage.getItem(STORAGE_KEYS.settings);
     if (!raw) {
-      const base = structuredClone(DEFAULT_SETTINGS);
-      if (typeof navigator !== 'undefined') {
-        const ua = navigator.userAgent || '';
-        const isMobileOrApk = /Android|iPhone|iPad|iPod|; wv\)|\bVersion\/\d/i.test(ua);
-        if (isMobileOrApk) {
-          base.performance.preset = 'low';
-          base.performance.resolutionScale = 0.82;
-          base.performance.shadowQuality = 'off';
-          base.performance.reflectionQuality = 'low';
-          base.performance.effectsQuality = 'low';
-          base.performance.trafficDensity = 0.35;
-          base.performance.dynamicQualityMode = 'performance';
-          base.performance.reduceVisualEffects = true;
-        }
-      }
-      return base;
+      return structuredClone(DEFAULT_SETTINGS);
     }
     const parsed = JSON.parse(raw);
     const controls = {
@@ -666,3 +656,22 @@ export function saveTitleBackground(bg: TitleBgStyleId): void {
   }
 }
 
+export function loadNitroLevel(): number {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEYS.nitroLevel);
+    const parsed = raw ? Number.parseInt(raw, 10) : 1;
+    if (Number.isFinite(parsed) && parsed >= 1 && parsed <= 10) return parsed;
+  } catch {
+    // ignore
+  }
+  return 1;
+}
+
+export function saveNitroLevel(level: number): void {
+  try {
+    const clamped = Math.max(1, Math.min(10, Math.floor(level)));
+    localStorage.setItem(STORAGE_KEYS.nitroLevel, String(clamped));
+  } catch {
+    // ignore
+  }
+}

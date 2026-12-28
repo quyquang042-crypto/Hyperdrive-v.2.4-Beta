@@ -727,15 +727,15 @@ export class WeatherSystem {
     this.cloudMat.opacity =
       weather === 'fog' ? 0.45 : weather === 'cloudy' || isStormy ? 0.96 : 0.84;
 
-    // Extended fog range so Ultra View Distance gives crystal-clear 3,000m+ (3 km) all-directional visibility
+    // Guaranteed visibility targets: Far = 2,000m (2 km) clear ahead, Ultra = 4,000m (4 km) clear ahead
     const baseFar =
       (viewDistance === 'near'
-        ? 2200
+        ? 1100
         : viewDistance === 'medium'
-          ? 3600
+          ? 1850
           : viewDistance === 'far'
-            ? 5600
-            : 8400) * viewDistanceMult;
+            ? 2800
+            : 4900) * viewDistanceMult;
     const frontierFar = deepFrontier ? Math.max(baseFar, 26000 * viewDistanceMult) : baseFar;
     const fogFar = weather === 'fog' ? 520 * viewDistanceMult : isStormy ? 920 * viewDistanceMult : frontierFar;
     const fogNear =
@@ -744,12 +744,14 @@ export class WeatherSystem {
         : isStormy
           ? 120
           : viewDistance === 'ultra'
-            ? Math.max(3200, fogFar * 0.44)
-            : fogFar * 0.30;
+            ? Math.max(4000, fogFar * 0.78)
+            : viewDistance === 'far'
+              ? Math.max(2000, fogFar * 0.72)
+              : fogFar * 0.36;
 
-    const skyScale = deepFrontier ? 4.2 : viewDistance === 'ultra' || viewDistanceMult > 1.2 ? 1.65 : 1.0;
+    const skyScale = deepFrontier ? 4.2 : viewDistance === 'ultra' || viewDistanceMult > 1.2 ? 2.1 : viewDistance === 'far' ? 1.45 : 1.0;
     this.skyDome.scale.setScalar(skyScale);
-    this.currentSunDist = deepFrontier ? 24000 : viewDistance === 'ultra' || viewDistanceMult > 1.2 ? 8600 : 4200;
+    this.currentSunDist = deepFrontier ? 24000 : viewDistance === 'ultra' || viewDistanceMult > 1.2 ? 9800 : 5200;
     const sunObjScale = this.currentSunDist / 4200;
     this.sunGroup.scale.setScalar(sunObjScale);
 

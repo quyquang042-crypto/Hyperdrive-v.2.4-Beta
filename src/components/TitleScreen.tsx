@@ -91,8 +91,8 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   );
   const displayMax =
     adminState.enabled && adminState.speedTier === 'adminsss'
-      ? '90,000,000 (25,000 km/s)'
-      : effMax.toLocaleString();
+      ? '25,000 km/s'
+      : `${effMax.toLocaleString()} km/h`;
   const tierSpeedBadge =
     adminState.speedTier === 'adminsss'
       ? '25,000 KM/S'
@@ -106,303 +106,238 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   return (
     <div
       data-testid="title-screen"
-      className="fixed inset-0 z-20 pointer-events-none flex flex-col justify-between p-4 sm:p-6 bg-gradient-to-r from-zinc-950/90 via-zinc-950/35 to-transparent overflow-hidden"
+      className="fixed inset-0 z-20 pointer-events-none flex flex-col justify-between px-3 sm:px-5 py-2.5 sm:py-3.5 overflow-hidden select-none"
     >
       <TitleAnimatedBackground styleId={titleBg} />
 
-      {/* Top Bar: Creator + Version + Top-Right Profile */}
-      <div className="relative z-10 flex items-center justify-between gap-2 sm:gap-3 pointer-events-auto">
-        <div className="flex items-center gap-1.5 sm:gap-2 text-[11px] sm:text-xs font-medium tracking-wider text-zinc-400 min-w-0 overflow-hidden">
-          <span className="truncate">Created by MrQQuys</span>
-          <span aria-hidden="true" className="shrink-0">·</span>
+      {/* Top Bar: Version + Vehicle Spec + Admin Status + Player Profile (always single compact row) */}
+      <div className="relative z-10 flex items-center justify-between gap-2 pointer-events-auto shrink-0">
+        <div className="flex items-center gap-1.5 sm:gap-2 text-[10px] sm:text-[11px] font-medium text-zinc-300 min-w-0">
+          <span className="hidden md:inline text-zinc-400 truncate">By: QQuysDev</span>
           <span
             data-testid="app-version-badge"
-            className="px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-400/40 text-amber-300 font-mono-tabular text-[10px] font-bold shrink-0"
+            className="px-1.5 py-0.5 rounded bg-amber-500/20 border border-amber-400/50 text-amber-300 font-mono-tabular text-[10px] font-bold shrink-0"
           >
-            v2.4.1 Beta
+            V2.4.5 Beta
           </span>
-          <span aria-hidden="true" className="hidden sm:inline shrink-0">·</span>
-          <span
-            className={`hidden sm:inline truncate ${
-              currentVehicle.id === 'hyperdriver_x14'
-                ? 'text-cyan-300 font-bold'
-                : 'text-zinc-200'
-            }`}
-          >
+          <span className="px-1.5 py-0.5 rounded bg-zinc-900/80 border border-zinc-700/70 text-zinc-200 font-bold text-[10px] truncate max-w-[120px] sm:max-w-[180px]">
             {currentVehicle.name}
           </span>
-          <span aria-hidden="true" className="hidden sm:inline shrink-0">·</span>
-          <span
-            className={`hidden sm:inline tabular-nums shrink-0 ${
-              currentVehicle.id === 'hyperdriver_x14' ? 'text-cyan-300 font-semibold' : 'hd-accent-text'
-            }`}
-          >
+          <span className="font-mono-tabular text-amber-300 font-bold text-[10px] shrink-0">
             {displayHp.toLocaleString()} HP
           </span>
+          {adminState.unlocked && (
+            <span
+              data-testid="title-admin-badge"
+              className="px-1.5 py-0.5 rounded bg-zinc-900/90 border border-amber-400/50 text-amber-300 text-[9px] font-bold flex items-center gap-1 shrink-0"
+            >
+              <ShieldAlert className="w-3 h-3" />
+              <span>{adminState.enabled ? tierSpeedBadge : 'ADMIN'}</span>
+            </span>
+          )}
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
-          {adminState.unlocked && (
-            <div
-              data-testid="title-admin-badge"
-              className={`px-2.5 py-1 rounded border text-[11px] font-semibold tracking-wider hidden sm:flex items-center gap-1.5 ${
-                adminState.enabled
-                  ? 'bg-amber-500/20 border-amber-400/50 text-amber-300'
-                  : 'bg-zinc-900/85 border-zinc-700 text-zinc-300'
-              }`}
-            >
-              <ShieldAlert className="w-3.5 h-3.5" />
-              <span>
-                {adminState.enabled
-                  ? `ADMIN · ${displayHp.toLocaleString()} HP · ${tierSpeedBadge}`
-                  : 'ADMIN (OFF)'}
-              </span>
-            </div>
-          )}
-
-          {/* Top-Right Profile Chip */}
-          <button
-            type="button"
-            data-testid="title-profile-chip"
-            onClick={onOpenProfile}
-            className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-zinc-950/90 hover:bg-zinc-900 border border-zinc-700/85 hover:border-amber-400/60 text-xs cursor-pointer transition-colors shadow-lg"
+        <button
+          type="button"
+          data-testid="title-profile-btn"
+          onClick={onOpenProfile}
+          className="flex items-center gap-2 pl-1.5 pr-2.5 py-1 rounded-xl bg-zinc-950/88 hover:bg-zinc-900 border border-zinc-700/80 hover:border-amber-400/60 transition-colors cursor-pointer shrink-0 shadow-lg"
+        >
+          <span
+            className="w-6 h-6 sm:w-7 sm:h-7 rounded-full flex items-center justify-center text-[10px] font-bold shrink-0 overflow-hidden border border-white/25"
+            style={{ backgroundColor: avatar.bgHex, color: avatar.fgHex }}
           >
             {customAvatarDataUrl ? (
               <img
                 src={customAvatarDataUrl}
                 alt={playerName}
-                data-testid="title-custom-avatar-img"
-                className="w-6 h-6 rounded-full object-cover border border-cyan-400/70 shrink-0"
+                className="w-full h-full object-cover"
               />
             ) : (
-              <span
-                className="w-6 h-6 rounded-full font-display font-bold text-[10px] flex items-center justify-center shrink-0"
-                style={{ backgroundColor: avatar.bgHex, color: avatar.fgHex }}
-              >
-                {avatar.shortTag}
-              </span>
+              avatar.shortTag
             )}
+          </span>
+          <span className="flex flex-col items-start leading-tight max-w-[130px] sm:max-w-[190px]">
             <AdminNameBadge
               name={playerName}
               isAdmin={isAdminVerified}
-              nameClassName="font-semibold text-white max-w-[115px]"
+              className="max-w-full truncate"
             />
-            {activeRank && (
-              <span
-                data-testid="title-rank-label"
-                className="hidden md:inline text-[10.5px] font-semibold"
-                style={{ color: activeRank.accentHex }}
-              >
-                · {activeRank.name}
+            <span className="flex items-center gap-1.5 text-[9.5px] font-mono-tabular">
+              <span className="text-zinc-400 truncate max-w-[64px]">{activeRank?.name ?? 'Rookie'}</span>
+              <span className="text-amber-400 font-bold flex items-center gap-0.5 shrink-0">
+                <Coins className="w-2.5 h-2.5" />
+                {gold.toLocaleString()}
               </span>
-            )}
-            <span className="text-amber-300 font-mono-tabular font-bold flex items-center gap-1 pl-2 border-l border-zinc-800">
-              <Coins className="w-3.5 h-3.5" />
-              <span>{gold.toLocaleString()}</span>
             </span>
-          </button>
-        </div>
+          </span>
+        </button>
       </div>
 
-      {/* Main Clean Left Stack: Title + Core Actions (Right column: Shop -> Settings -> Rank) */}
-      <div className="relative z-10 my-auto flex items-center justify-between pointer-events-auto">
-        <div className="max-w-md">
-          <div className="mb-1.5 flex items-center gap-2">
-            <svg
-              viewBox="0 0 64 32"
-              className="w-9 h-4.5 hd-accent-text shrink-0"
-              fill="none"
-              aria-hidden="true"
-            >
-              <path
-                d="M4 26L18 6H42L34 16H58L40 26H4Z"
-                fill="currentColor"
-                fillOpacity="0.2"
-                stroke="currentColor"
-                strokeWidth="2.2"
-                strokeLinejoin="round"
-              />
-              <path d="M14 21H36" stroke="#f8fafc" strokeWidth="2" strokeLinecap="round" />
-            </svg>
-            <span className="text-[11px] font-semibold uppercase tracking-[0.2em] hd-accent-text">
-              Open-World Hypercar Simulator
-            </span>
+      {/* Center Showcase: Compact Left Hero + Peak Right Space so nothing clips in landscape */}
+      <div className="relative z-10 flex-1 min-h-0 flex items-center justify-between gap-4 my-1 sm:my-2 pointer-events-none">
+        <div className="flex flex-col justify-center max-w-md sm:max-w-lg min-w-0 pointer-events-auto">
+          <div className="flex items-center gap-1.5 text-[10px] font-mono-tabular uppercase tracking-[0.22em] text-cyan-300/90 font-bold mb-1">
+            <Sparkles className="w-3 h-3 text-amber-400 shrink-0" />
+            <span>Open-World Hypercar Simulator</span>
           </div>
 
           <h1
-            className="font-display text-4xl sm:text-5xl font-bold tracking-tight text-white leading-[1.0]"
-            style={{ textWrap: 'balance' }}
+            className="font-display font-black tracking-[0.06em] text-white leading-[0.92] uppercase"
+            style={{
+              fontSize: 'clamp(1.85rem, 6.2vh, 3.85rem)',
+              textShadow: '0 4px 28px rgba(6,182,212,0.38)',
+            }}
           >
             HYPERDRIVE
-            <span className="block text-xl sm:text-2xl font-semibold text-zinc-300 mt-0.5">
-              BEYOND LIMITS
-            </span>
           </h1>
-
-          <p
-            data-testid="title-slogan"
-            className="mt-2.5 text-xs sm:text-sm text-zinc-100 font-medium leading-snug"
+          <div
+            className="font-display font-bold tracking-[0.22em] text-amber-400 uppercase leading-tight"
+            style={{ fontSize: 'clamp(0.85rem, 2.7vh, 1.35rem)' }}
           >
-            This is where you can best visualize speed...
-          </p>
-          <div className="mt-1 text-[11px] text-zinc-400">
-            {MAP_LIST.length} open worlds · {activeMap.shortName} · Calibrated up to {displayMax} km/h
+            Beyond Limits
           </div>
 
-          <div
-            data-testid="title-main-actions"
-            className="mt-4 flex flex-col gap-2 max-w-[404px]"
-          >
+          <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] sm:text-[11px] text-zinc-300/90 font-mono-tabular">
+            <span className="text-zinc-200 font-semibold">{activeMap.name}</span>
+            <span className="text-zinc-500">·</span>
+            <span>{MAP_LIST.length} maps</span>
+            <span className="text-zinc-500">·</span>
+            <span className="text-cyan-300">{displayMax}</span>
+          </div>
+
+          <div className="mt-2.5 sm:mt-3 flex items-center gap-2">
             <button
               type="button"
-              data-start="true"
-              data-testid="title-drive-btn"
+              data-testid="play-btn"
               onClick={onPlay}
-              className="w-full py-3 px-5 rounded-xl hd-accent-bg hover:brightness-110 active:scale-[0.99] text-zinc-950 font-display font-bold text-base tracking-wide flex items-center justify-center gap-2 transition-all shadow-xl cursor-pointer whitespace-nowrap"
+              className="group relative h-11 sm:h-12 px-7 sm:px-9 rounded-xl bg-gradient-to-r from-amber-400 via-amber-500 to-orange-500 hover:brightness-110 active:scale-[0.98] text-zinc-950 font-display font-black text-sm sm:text-base tracking-[0.16em] uppercase flex items-center justify-center gap-2 shadow-[0_0_28px_rgba(245,158,11,0.45)] cursor-pointer transition-all"
             >
-              <Play className="w-4 h-4 fill-current" />
+              <Play className="w-4 h-4 sm:w-5 sm:h-5 fill-zinc-950 shrink-0" />
               <span>DRIVE</span>
             </button>
 
-            <div className="grid grid-cols-3 gap-2 items-stretch">
-              {/* Left Column: Garage, Map, Modes */}
-              <div className="flex flex-col gap-2">
-                <button
-                  type="button"
-                  data-testid="title-garage-btn"
-                  onClick={onOpenGarage}
-                  className="py-2 px-2.5 rounded-xl bg-zinc-950/90 hover:bg-zinc-800 border border-zinc-700/80 text-zinc-100 text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
-                >
-                  <Wrench className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                  <span>Garage</span>
-                </button>
-                <button
-                  type="button"
-                  data-testid="title-map-btn"
-                  onClick={onOpenMap}
-                  className="py-2 px-2.5 rounded-xl bg-zinc-950/90 hover:bg-zinc-800 border border-zinc-700/80 text-zinc-100 text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
-                >
-                  <Map className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                  <span>Map</span>
-                </button>
-                <button
-                  type="button"
-                  data-testid="title-modes-btn"
-                  onClick={onOpenModes}
-                  className="py-2 px-2.5 rounded-xl bg-zinc-950/90 hover:bg-zinc-800 border border-cyan-500/45 text-cyan-200 text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
-                >
-                  <Flag className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
-                  <span>Modes</span>
-                </button>
-              </div>
-
-              {/* Middle Column: Shop and Rank */}
-              <div className="flex flex-col gap-2">
-                <button
-                  type="button"
-                  data-testid="title-shop-btn"
-                  onClick={onOpenShop}
-                  className="flex-1 py-2 px-2.5 rounded-xl bg-zinc-950/90 hover:bg-zinc-800 border border-amber-500/45 text-amber-200 text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
-                >
-                  <ShoppingBag className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                  <span>Shop</span>
-                </button>
-                <button
-                  type="button"
-                  data-testid="title-cloud-btn"
-                  onClick={onOpenCloud}
-                  className="flex-1 py-2 px-2.5 rounded-xl bg-zinc-950/90 hover:bg-zinc-800 border border-sky-500/45 text-sky-200 text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
-                >
-                  <Trophy className="w-3.5 h-3.5 text-sky-400 shrink-0" />
-                  <span>Rank</span>
-                </button>
-              </div>
-
-              {/* Right Column: Settings + Refresh side by side */}
-              <div className="flex gap-1.5 h-full">
-                <button
-                  type="button"
-                  data-testid="title-settings-btn"
-                  onClick={onOpenSettings}
-                  className="flex-1 h-full py-2 px-1.5 rounded-xl bg-zinc-950/90 hover:bg-zinc-800 border border-zinc-700/80 text-zinc-100 text-[11px] font-semibold flex flex-col items-center justify-center gap-1.5 cursor-pointer transition-colors"
-                >
-                  <Settings className="w-4 h-4 text-zinc-300 shrink-0" />
-                  <span className="truncate">Settings</span>
-                </button>
-                <button
-                  type="button"
-                  data-testid="title-refresh-btn"
-                  aria-label="Refresh Game"
-                  title="Làm mới / Reset game"
-                  onClick={() => {
-                    if (refreshing) return;
-                    setRefreshing(true);
-                    if (onRefreshGame) {
-                      onRefreshGame();
-                    } else {
-                      window.location.reload();
-                    }
-                  }}
-                  className="flex-1 h-full py-2 px-1.5 rounded-xl bg-zinc-950/90 hover:bg-zinc-800 border border-emerald-500/45 text-emerald-200 text-[11px] font-semibold flex flex-col items-center justify-center gap-1.5 cursor-pointer transition-colors"
-                >
-                  <RotateCcw
-                    className={`w-4 h-4 text-emerald-400 shrink-0 ${refreshing ? 'animate-spin' : ''}`}
-                  />
-                  <span className="truncate">Refresh</span>
-                </button>
-              </div>
-            </div>
-
-            {/* Animated Background Selector */}
-            <div
-              data-testid="title-bg-selector"
-              className="mt-1 p-2 rounded-xl bg-zinc-950/88 border border-zinc-800/90 space-y-1.5"
+            <button
+              type="button"
+              data-testid="title-modes-btn"
+              onClick={onOpenModes}
+              className="h-11 sm:h-12 px-4 rounded-xl bg-zinc-950/88 hover:bg-zinc-900 border border-cyan-400/55 text-cyan-200 hover:text-white font-display font-bold text-xs tracking-wider uppercase flex items-center gap-1.5 cursor-pointer transition-colors"
             >
-              <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-zinc-400">
-                <span className="flex items-center gap-1 text-zinc-300">
-                  <Sparkles className="w-3 h-3 text-cyan-400" />
-                  <span>Background</span>
-                </span>
-                <span className="text-cyan-300">
-                  {TITLE_BACKGROUND_OPTIONS.find((b) => b.id === titleBg)?.label ?? 'Cyber Grid'}
-                </span>
-              </div>
-              <div className="grid grid-cols-5 gap-1">
-                {TITLE_BACKGROUND_OPTIONS.map((opt) => {
-                  const active = opt.id === titleBg;
-                  return (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      data-testid={`title-bg-${opt.id}`}
-                      aria-label={`Background ${opt.label}`}
-                      title={opt.label}
-                      onClick={() => onSelectTitleBg(opt.id)}
-                      className={`py-1.5 px-1 rounded-lg border text-[9px] font-bold flex flex-col items-center justify-center gap-1 cursor-pointer transition-colors ${
-                        active
-                          ? 'bg-cyan-500/20 border-cyan-400 text-white'
-                          : 'bg-zinc-900/90 border-zinc-800 text-zinc-400 hover:border-zinc-600'
-                      }`}
-                    >
-                      <span className={`w-3.5 h-1.5 rounded-sm ${opt.swatchClass}`} />
-                      <span className="truncate w-full text-center leading-none">
-                        {opt.label.split(' ')[0]}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
+              <Flag className="w-3.5 h-3.5 text-cyan-300 shrink-0" />
+              <span>Modes</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Right Side: Quick Info Card hidden on very narrow screens to preserve clean horizon backdrop */}
+        <div className="hidden sm:flex flex-col items-end justify-center gap-2 pointer-events-auto">
+          <div className="px-3.5 py-2.5 rounded-2xl bg-zinc-950/75 border border-zinc-700/70 backdrop-blur-sm text-right shadow-xl">
+            <div className="text-[9px] font-mono-tabular uppercase tracking-[0.2em] text-zinc-400">
+              Active Machine
+            </div>
+            <div className="font-display font-extrabold text-sm text-white mt-0.5">
+              {currentVehicle.name}
+            </div>
+            <div className="flex items-center justify-end gap-2 mt-1 text-[10px] font-mono-tabular">
+              <span className="text-amber-400 font-bold">{displayHp.toLocaleString()} HP</span>
+              <span className="text-zinc-600">|</span>
+              <span className="text-cyan-300 font-bold">{displayMax}</span>
             </div>
           </div>
         </div>
       </div>
 
-      {/* Bottom Hint Bar */}
-      <div className="relative z-10 flex items-center justify-between text-[11px] text-zinc-400">
-        <span>
-          WASD Drive · Space Handbrake · Shift/N Nitro · C Camera · F Exit/Enter Car · R Reset · Esc Pause
-        </span>
-        <span className="hidden sm:inline text-zinc-500">v2.4.1 Beta</span>
+      {/* Bottom Action Dock: ALL buttons fit in ONE clean horizontal row with zero clipping! */}
+      <div className="relative z-10 flex items-center justify-between gap-2 pointer-events-auto shrink-0 pt-1">
+        <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto max-w-full py-0.5 no-scrollbar">
+          <button
+            type="button"
+            data-testid="title-garage-btn"
+            onClick={onOpenGarage}
+            className="h-9 sm:h-10 px-3 sm:px-3.5 rounded-xl bg-zinc-950/90 hover:bg-zinc-800 border border-zinc-700/80 hover:border-amber-400/70 text-zinc-100 font-bold text-[11px] flex items-center gap-1.5 cursor-pointer shrink-0 transition-colors"
+          >
+            <Wrench className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+            <span>Garage</span>
+          </button>
+
+          <button
+            type="button"
+            data-testid="title-shop-btn"
+            onClick={onOpenShop}
+            className="h-9 sm:h-10 px-3 sm:px-3.5 rounded-xl bg-zinc-950/90 hover:bg-zinc-800 border border-zinc-700/80 hover:border-amber-400/70 text-zinc-100 font-bold text-[11px] flex items-center gap-1.5 cursor-pointer shrink-0 transition-colors"
+          >
+            <ShoppingBag className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+            <span>Shop</span>
+          </button>
+
+          <button
+            type="button"
+            data-testid="title-map-btn"
+            onClick={onOpenMap}
+            className="h-9 sm:h-10 px-3 sm:px-3.5 rounded-xl bg-zinc-950/90 hover:bg-zinc-800 border border-zinc-700/80 hover:border-emerald-400/70 text-zinc-100 font-bold text-[11px] flex items-center gap-1.5 cursor-pointer shrink-0 transition-colors"
+          >
+            <Map className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+            <span>Map</span>
+          </button>
+
+          <button
+            type="button"
+            data-testid="title-rank-btn"
+            onClick={onOpenCloud}
+            className="h-9 sm:h-10 px-3 sm:px-3.5 rounded-xl bg-zinc-950/90 hover:bg-zinc-800 border border-zinc-700/80 hover:border-cyan-400/70 text-zinc-100 font-bold text-[11px] flex items-center gap-1.5 cursor-pointer shrink-0 transition-colors"
+          >
+            <Trophy className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+            <span>Rank</span>
+          </button>
+
+          <button
+            type="button"
+            data-testid="title-settings-btn"
+            onClick={onOpenSettings}
+            className="h-9 sm:h-10 px-3 sm:px-3.5 rounded-xl bg-zinc-950/90 hover:bg-zinc-800 border border-zinc-700/80 hover:border-zinc-400 text-zinc-100 font-bold text-[11px] flex items-center gap-1.5 cursor-pointer shrink-0 transition-colors"
+          >
+            <Settings className="w-3.5 h-3.5 text-zinc-300 shrink-0" />
+            <span>Settings</span>
+          </button>
+
+          {onRefreshGame && (
+            <button
+              type="button"
+              data-testid="title-refresh-btn"
+              onClick={() => {
+                setRefreshing(true);
+                onRefreshGame();
+                window.setTimeout(() => setRefreshing(false), 600);
+              }}
+              className="h-9 sm:h-10 px-3 rounded-xl bg-zinc-950/90 hover:bg-zinc-800 border border-zinc-700/80 hover:border-emerald-400/60 text-emerald-300 font-bold text-[11px] flex items-center gap-1.5 cursor-pointer shrink-0 transition-colors"
+              title="Refresh Game"
+            >
+              <RotateCcw className={`w-3.5 h-3.5 shrink-0 ${refreshing ? 'animate-spin' : ''}`} />
+              <span className="hidden sm:inline">Refresh</span>
+            </button>
+          )}
+        </div>
+
+        {/* Compact Background Swatch Picker on right edge */}
+        <div
+          data-testid="title-bg-picker"
+          className="hidden sm:flex items-center gap-1 px-2 py-1.5 rounded-xl bg-zinc-950/85 border border-zinc-800 shrink-0"
+        >
+          {TITLE_BACKGROUND_OPTIONS.map((opt) => (
+            <button
+              key={opt.id}
+              type="button"
+              title={opt.label}
+              onClick={() => onSelectTitleBg(opt.id)}
+              className={`w-4 h-4 rounded-full cursor-pointer transition-transform ${
+                titleBg === opt.id
+                  ? 'scale-115 ring-2 ring-white/90'
+                  : 'opacity-55 hover:opacity-100'
+              }`}
+              style={{ backgroundColor: opt.swatch }}
+            />
+          ))}
+        </div>
       </div>
     </div>
   );

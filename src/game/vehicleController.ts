@@ -53,6 +53,7 @@ export type PhysicsStepFn = (
     shopHpBonus?: number;
     gravityScale?: number | null;
     godMode?: boolean;
+    nitroLevel?: number;
   },
 ) => VehicleDynamicState;
 

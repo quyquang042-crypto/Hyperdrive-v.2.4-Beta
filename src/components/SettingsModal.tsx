@@ -29,7 +29,6 @@ import {
   TimeOfDay,
   WeatherType,
 } from '../game/types';
-import { PWAInstallButton } from './PWAInstallButton';
 
 interface SettingsModalProps {
   settings: GameSettings;
@@ -598,7 +597,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     <Sparkles className="w-3.5 h-3.5 text-cyan-400" />
                     <span>Render, Shader &amp; Post-FX (Peak Graphics)</span>
                   </span>
-                  <span className="text-[10px] font-mono text-zinc-400">v2.4.1 Beta</span>
+                  <span className="text-[10px] font-mono text-zinc-400">V2.4.5 Beta</span>
                 </div>
 
                 {/* 1. Shader Color Preset */}
@@ -729,7 +728,131 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   </div>
                 </div>
 
-                {/* 5, 6 & Motion Blur toggles */}
+                {/* 5. Anti-Aliasing Mode */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <div>
+                    <label className="block text-zinc-300 mb-1">Anti-Aliasing (Khử răng cưa)</label>
+                    <div className="grid grid-cols-3 gap-1">
+                      {(['off', 'fxaa', 'smooth'] as const).map((aa) => (
+                        <button
+                          key={aa}
+                          type="button"
+                          data-testid={`aa-${aa}`}
+                          onClick={() =>
+                            onUpdateSettings({
+                              ...settings,
+                              performance: {
+                                ...settings.performance,
+                                preset: 'custom',
+                                antiAliasingMode: aa,
+                              },
+                            })
+                          }
+                          className={`py-1.5 rounded border text-[10px] font-mono font-bold uppercase cursor-pointer ${
+                            (settings.performance.antiAliasingMode ?? 'fxaa') === aa
+                              ? 'bg-cyan-500 text-zinc-950 border-cyan-400'
+                              : 'bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-zinc-600'
+                          }`}
+                        >
+                          {aa === 'off' ? 'OFF' : aa === 'fxaa' ? 'FXAA' : 'SMOOTH'}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* 6. Road Reflections */}
+                  <div>
+                    <label className="block text-zinc-300 mb-1">Road Reflections (Phản xạ mặt đường)</label>
+                    <div className="grid grid-cols-3 gap-1">
+                      {(['off', 'low', 'high'] as const).map((rr) => (
+                        <button
+                          key={rr}
+                          type="button"
+                          data-testid={`road-refl-${rr}`}
+                          onClick={() =>
+                            onUpdateSettings({
+                              ...settings,
+                              performance: {
+                                ...settings.performance,
+                                preset: 'custom',
+                                roadReflections: rr,
+                              },
+                            })
+                          }
+                          className={`py-1.5 rounded border text-[10px] font-mono font-bold uppercase cursor-pointer ${
+                            (settings.performance.roadReflections ?? 'low') === rr
+                              ? 'bg-amber-500 text-zinc-950 border-amber-400'
+                              : 'bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-zinc-600'
+                          }`}
+                        >
+                          {rr}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                {/* 7. Sky Detail & 8. Ambient Occlusion */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <div>
+                    <label className="block text-zinc-300 mb-1">Sky &amp; Atmosphere (Chi tiết bầu trời)</label>
+                    <div className="grid grid-cols-3 gap-1">
+                      {(['standard', 'cinematic', 'ultra'] as const).map((sd) => (
+                        <button
+                          key={sd}
+                          type="button"
+                          data-testid={`sky-detail-${sd}`}
+                          onClick={() =>
+                            onUpdateSettings({
+                              ...settings,
+                              performance: {
+                                ...settings.performance,
+                                preset: 'custom',
+                                skyDetail: sd,
+                              },
+                            })
+                          }
+                          className={`py-1.5 rounded border text-[10px] font-mono font-bold uppercase cursor-pointer ${
+                            (settings.performance.skyDetail ?? 'cinematic') === sd
+                              ? 'bg-violet-500 text-white border-violet-400'
+                              : 'bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-zinc-600'
+                          }`}
+                        >
+                          {sd === 'standard' ? 'STD' : sd === 'cinematic' ? 'CINE' : 'ULTRA'}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="flex flex-col justify-end">
+                    <button
+                      type="button"
+                      data-testid="toggle-ambient-occlusion"
+                      onClick={() =>
+                        onUpdateSettings({
+                          ...settings,
+                          performance: {
+                            ...settings.performance,
+                            preset: 'custom',
+                            ambientOcclusion: !(settings.performance.ambientOcclusion !== false),
+                          },
+                        })
+                      }
+                      className={`py-1.5 px-3 rounded border text-left flex items-center justify-between cursor-pointer ${
+                        settings.performance.ambientOcclusion !== false
+                          ? 'bg-emerald-500/20 border-emerald-400 text-emerald-100'
+                          : 'bg-zinc-900 border-zinc-800 text-zinc-400'
+                      }`}
+                    >
+                      <span className="text-[10.5px] font-bold">Ambient Occlusion (SSAO)</span>
+                      <span className="text-[10px] font-mono font-bold">
+                        {settings.performance.ambientOcclusion !== false ? 'BẬT' : 'TẮT'}
+                      </span>
+                    </button>
+                  </div>
+                </div>
+
+                {/* Motion Blur, Sun God Rays & Chromatic Aberration */}
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5 pt-1">
                   <button
                     type="button"
@@ -1820,8 +1943,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             )}
           </div>
 
-          <PWAInstallButton variant="card" />
-
           {adminState.unlocked && (
             <div
               data-testid="admin-mode-panel"
@@ -1953,7 +2074,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               : settings.gameplay.speedUnit === 'kmh'
                 ? 'km/h'
                 : 'Auto (km/h · km/s)'}{' '}
-            · v2.4.1 Beta
+            · V2.4.5 Beta
           </span>
           <span data-testid="creator-static-signature" className="text-zinc-500 px-2 py-1 select-none">
             Created by MrQQuys
