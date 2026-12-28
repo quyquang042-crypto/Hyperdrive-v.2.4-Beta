@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Award, CarFront, Check, Clock, Coins, ImagePlus, Lock, LogIn, LogOut, Mail, Route, ShoppingBag, User as UserIcon, X } from 'lucide-react';
+import { Award, CarFront, Check, Clock, Coins, Eye, EyeOff, ImagePlus, KeyRound, Lock, LogIn, LogOut, Mail, Route, ShoppingBag, User as UserIcon, X } from 'lucide-react';
 import { evaluateMilestoneBadges, getAchievementState } from '../game/achievements';
 import { AVATARS } from '../game/shopData';
 import { AvatarId, VehicleStyleId } from '../game/types';
@@ -24,11 +24,17 @@ interface ProfileModalProps {
   bestDriftScore?: number;
   authBusy: boolean;
   authError?: string | null;
+  hasPasswordLinked?: boolean;
   onUpdateProfile: (displayName: string, avatarId: AvatarId, bio: string) => void;
   onUpdateCustomAvatar?: (dataUrl: string | null) => void;
   onSignInGoogle: () => Promise<void>;
   onOpenAuthModal?: () => void;
   onSignOutGoogle: () => Promise<void>;
+  onSetAccountPassword?: (
+    newPassword: string,
+    currentPassword?: string,
+  ) => Promise<{ ok: boolean; mode?: 'linked' | 'updated'; message: string }>;
+  onResetPassword?: (email: string) => Promise<{ ok: boolean; message: string }>;
   onOpenShop: () => void;
   onClose: () => void;
 }
@@ -64,11 +70,14 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
   bestDriftScore = 0,
   authBusy,
   authError = null,
+  hasPasswordLinked = false,
   onUpdateProfile,
   onUpdateCustomAvatar,
   onSignInGoogle,
   onOpenAuthModal,
   onSignOutGoogle,
+  onSetAccountPassword,
+  onResetPassword,
   onOpenShop,
   onClose,
 }) => {
@@ -76,6 +85,14 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
   const [bioDraft, setBioDraft] = useState(bio);
   const [savedFlag, setSavedFlag] = useState(false);
   const [avatarEditorOpen, setAvatarEditorOpen] = useState(false);
+  const [currentPw, setCurrentPw] = useState('');
+  const [newPw, setNewPw] = useState('');
+  const [confirmPw, setConfirmPw] = useState('');
+  const [showPw, setShowPw] = useState(false);
+  const [pwBusy, setPwBusy] = useState(false);
+  const [pwStatus, setPwStatus] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+  const [linkedOverride, setLinkedOverride] = useState(false);
+  const effectiveHasPassword = hasPasswordLinked || linkedOverride;
 
   const currentAvatar = AVATARS.find((a) => a.id === avatarId) ?? AVATARS[0];
   const rosterSource = viewerIsAdmin ? VEHICLE_LIST : PUBLIC_VEHICLES;
@@ -94,6 +111,49 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
     onUpdateProfile(nameDraft.trim() || 'HyperDriver', avatarId, bioDraft.trim());
     setSavedFlag(true);
     window.setTimeout(() => setSavedFlag(false), 1800);
+  };
+
+  const handlePasswordSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!onSetAccountPassword || pwBusy) return;
+    setPwStatus(null);
+    if (effectiveHasPassword && !currentPw) {
+      setPwStatus({ type: 'err', text: 'Vui lòng nhập mật khẩu hiện tại.' });
+      return;
+    }
+    if (newPw.length < 6) {
+      setPwStatus({ type: 'err', text: 'Mật khẩu mới tối thiểu 6 ký tự.' });
+      return;
+    }
+    if (newPw !== confirmPw) {
+      setPwStatus({ type: 'err', text: 'Mật khẩu xác nhận không khớp.' });
+      return;
+    }
+    setPwBusy(true);
+    try {
+      const res = await onSetAccountPassword(newPw, effectiveHasPassword ? currentPw : undefined);
+      setPwStatus({ type: res.ok ? 'ok' : 'err', text: res.message });
+      if (res.ok) {
+        if (res.mode === 'linked') setLinkedOverride(true);
+        setCurrentPw('');
+        setNewPw('');
+        setConfirmPw('');
+      }
+    } finally {
+      setPwBusy(false);
+    }
+  };
+
+  const handleSendPasswordReset = async () => {
+    if (!onResetPassword || !email || pwBusy) return;
+    setPwBusy(true);
+    setPwStatus(null);
+    try {
+      const res = await onResetPassword(email);
+      setPwStatus({ type: res.ok ? 'ok' : 'err', text: res.message });
+    } finally {
+      setPwBusy(false);
+    }
   };
 
   return (
@@ -357,6 +417,135 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
               ))}
             </div>
           </form>
+
+          {/* Password Setup / Change for Signed-In Gmail / Email Accounts (incl. Admin) */}
+          {uid && email && onSetAccountPassword && (
+            <form
+              onSubmit={(e) => void handlePasswordSubmit(e)}
+              noValidate
+              data-testid="profile-password-section"
+              className="p-3.5 rounded-xl bg-zinc-950 border border-zinc-800 space-y-2.5"
+            >
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <div className="flex items-center gap-1.5 font-semibold text-zinc-100">
+                  <KeyRound className="w-4 h-4 text-amber-400 shrink-0" />
+                  <span>Thiết lập mật khẩu đăng nhập</span>
+                </div>
+                <span
+                  className={`px-2 py-0.5 rounded text-[10px] font-bold border ${
+                    effectiveHasPassword
+                      ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
+                      : 'bg-amber-500/15 border-amber-500/40 text-amber-300'
+                  }`}
+                >
+                  {effectiveHasPassword ? 'Đã có mật khẩu' : 'Chưa có mật khẩu (Google)'}
+                </span>
+              </div>
+
+              <p className="text-[11px] text-zinc-400 leading-relaxed">
+                {effectiveHasPassword
+                  ? `Đổi mật khẩu cho tài khoản ${email}.`
+                  : `Liên kết mật khẩu với ${email} để có thể đăng nhập bằng Email & Mật khẩu trên cả APK và Web (giữ nguyên toàn bộ xe, Gold${viewerIsAdmin ? ', quyền Admin' : ''} và thứ hạng).`}
+              </p>
+
+              {pwStatus && (
+                <div
+                  role="alert"
+                  className={`px-3 py-2 rounded-lg border text-[11px] ${
+                    pwStatus.type === 'ok'
+                      ? 'bg-emerald-950/70 border-emerald-500/50 text-emerald-200'
+                      : 'bg-rose-950/70 border-rose-500/50 text-rose-200'
+                  }`}
+                >
+                  {pwStatus.text}
+                </div>
+              )}
+
+              <div className="space-y-2">
+                {effectiveHasPassword && (
+                  <input
+                    type={showPw ? 'text' : 'password'}
+                    name="currentPassword"
+                    data-testid="profile-current-password-input"
+                    autoComplete="current-password"
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    spellCheck={false}
+                    value={currentPw}
+                    onChange={(e) => setCurrentPw(e.target.value)}
+                    placeholder="Mật khẩu hiện tại"
+                    className="w-full px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-700 text-white text-sm sm:text-xs focus:outline-none focus:border-amber-400"
+                  />
+                )}
+
+                <div className="relative">
+                  <input
+                    type={showPw ? 'text' : 'password'}
+                    name="newPassword"
+                    data-testid="profile-new-password-input"
+                    autoComplete="new-password"
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    spellCheck={false}
+                    value={newPw}
+                    onChange={(e) => setNewPw(e.target.value)}
+                    placeholder="Mật khẩu mới (tối thiểu 6 ký tự)"
+                    className="w-full px-3 py-2 pr-10 rounded-lg bg-zinc-900 border border-zinc-700 text-white text-sm sm:text-xs focus:outline-none focus:border-amber-400"
+                  />
+                  <button
+                    type="button"
+                    aria-label={showPw ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
+                    onClick={() => setShowPw((p) => !p)}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-zinc-400 hover:text-zinc-200 cursor-pointer"
+                  >
+                    {showPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+
+                <input
+                  type={showPw ? 'text' : 'password'}
+                  name="confirmPassword"
+                  data-testid="profile-confirm-password-input"
+                  autoComplete="new-password"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  value={confirmPw}
+                  onChange={(e) => setConfirmPw(e.target.value)}
+                  placeholder="Nhập lại mật khẩu mới"
+                  className="w-full px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-700 text-white text-sm sm:text-xs focus:outline-none focus:border-amber-400"
+                />
+              </div>
+
+              <div className="flex items-center gap-2 flex-wrap">
+                <button
+                  type="submit"
+                  data-testid="profile-save-password-btn"
+                  disabled={pwBusy}
+                  className="px-4 py-2 rounded-lg hd-accent-bg hover:brightness-110 text-zinc-950 font-bold text-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                >
+                  <KeyRound className="w-3.5 h-3.5" />
+                  <span>
+                    {pwBusy
+                      ? 'Đang lưu...'
+                      : effectiveHasPassword
+                        ? 'Đổi mật khẩu'
+                        : 'Thiết lập mật khẩu'}
+                  </span>
+                </button>
+                {onResetPassword && (
+                  <button
+                    type="button"
+                    disabled={pwBusy}
+                    onClick={() => void handleSendPasswordReset()}
+                    className="px-3 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-zinc-200 font-semibold text-[11px] cursor-pointer disabled:opacity-50"
+                  >
+                    Gửi email đặt lại
+                  </button>
+                )}
+              </div>
+            </form>
+          )}
 
           {/* Distance Achievements */}
           <div

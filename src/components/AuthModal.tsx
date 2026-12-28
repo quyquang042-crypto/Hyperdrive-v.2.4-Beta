@@ -1,9 +1,6 @@
-import React, { memo, useEffect, useMemo, useRef, useState } from 'react';
+import React, { memo, useEffect, useRef, useState } from 'react';
 import { User } from 'firebase/auth';
 import {
-  AlertTriangle,
-  Check,
-  Copy,
   Eye,
   EyeOff,
   KeyRound,
@@ -14,7 +11,6 @@ import {
   X,
 } from 'lucide-react';
 import {
-  isEmbeddedApkRuntime,
   isValidEmailFormat,
   preloadGoogleSignIn,
 } from '../game/cloudSync';
@@ -60,6 +56,7 @@ interface AuthModalProps {
   ) => Promise<boolean>;
   onResetPassword?: (email: string) => Promise<{ ok: boolean; message: string }>;
   onSkipGuest: (displayName: string, avatarId: AvatarId) => void;
+  onClearAuthError?: () => void;
 }
 
 const AuthModalInner: React.FC<AuthModalProps> = ({
@@ -73,19 +70,16 @@ const AuthModalInner: React.FC<AuthModalProps> = ({
   onSignInEmail,
   onResetPassword,
   onSkipGuest,
+  onClearAuthError,
 }) => {
-  const isApkWebView = useMemo(() => isEmbeddedApkRuntime(), []);
   const [nameInput, setNameInput] = useState(initialDisplayName || 'HyperDriver');
   const [avatarId, setAvatarId] = useState<AvatarId>(initialAvatarId || 'helmet_gold');
-  const [methodTab, setMethodTab] = useState<'email' | 'google'>(() =>
-    isEmbeddedApkRuntime() ? 'email' : 'google',
-  );
+  const [methodTab, setMethodTab] = useState<'email' | 'google'>('google');
   const [emailMode, setEmailMode] = useState<'login' | 'register'>('login');
   const [email, setEmail] = useState<string>(() => readEmailDraft());
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [localMsg, setLocalMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
-  const [copiedUrl, setCopiedUrl] = useState(false);
   const emailRef = useRef<HTMLInputElement | null>(null);
   const passwordRef = useRef<HTMLInputElement | null>(null);
   const lastSubmittedEmailRef = useRef<string>('');
@@ -110,25 +104,13 @@ const AuthModalInner: React.FC<AuthModalProps> = ({
     setEmail(next);
     saveEmailDraft(next);
     if (localMsg?.type === 'err') setLocalMsg(null);
+    if (authError && onClearAuthError) onClearAuthError();
   };
 
   const handlePasswordChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     setPassword(e.target.value);
     if (localMsg?.type === 'err') setLocalMsg(null);
-  };
-
-  const handleCopyUrl = async () => {
-    const webUrl = window.location.href;
-    try {
-      await navigator.clipboard.writeText(webUrl);
-      setCopiedUrl(true);
-      window.setTimeout(() => setCopiedUrl(false), 2200);
-    } catch {
-      setLocalMsg({
-        type: 'err',
-        text: `Sao chép link thủ công: ${webUrl}`,
-      });
-    }
+    if (authError && onClearAuthError) onClearAuthError();
   };
 
   const handleEmailSubmit = async (e?: React.FormEvent) => {
@@ -311,6 +293,7 @@ const AuthModalInner: React.FC<AuthModalProps> = ({
               onClick={() => {
                 setMethodTab('email');
                 setLocalMsg(null);
+                onClearAuthError?.();
               }}
               className={`py-1.5 px-2 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1.5 cursor-pointer ${
                 methodTab === 'email'
@@ -327,6 +310,7 @@ const AuthModalInner: React.FC<AuthModalProps> = ({
               onClick={() => {
                 setMethodTab('google');
                 setLocalMsg(null);
+                onClearAuthError?.();
               }}
               className={`py-1.5 px-2 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1.5 cursor-pointer ${
                 methodTab === 'google'
@@ -375,6 +359,7 @@ const AuthModalInner: React.FC<AuthModalProps> = ({
                   onClick={() => {
                     setEmailMode((m) => (m === 'login' ? 'register' : 'login'));
                     setLocalMsg(null);
+                    onClearAuthError?.();
                   }}
                   className="text-amber-300 hover:text-amber-200 font-semibold underline cursor-pointer"
                 >
@@ -456,59 +441,20 @@ const AuthModalInner: React.FC<AuthModalProps> = ({
             </form>
           ) : (
             <div className="space-y-2">
-              {isApkWebView ? (
-                <div className="px-3 py-2.5 rounded-xl bg-amber-950/60 border border-amber-500/45 text-[11px] text-amber-100 space-y-2">
-                  <div className="flex items-start gap-2">
-                    <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
-                    <div className="space-y-1">
-                      <div className="font-bold text-amber-200">
-                        Google popup không hỗ trợ trong bản APK này
-                      </div>
-                      <p className="text-[10px] text-amber-100/90 leading-relaxed">
-                        WebView trong APK chặn cửa sổ xác thực Google (gây lỗi{' '}
-                        <span className="font-mono">The requested action is invalid</span>). Hãy
-                        dùng <strong>Email &amp; Mật khẩu</strong> (đăng ký trực tiếp bằng địa chỉ
-                        Gmail của bạn, không cần popup).
-                      </p>
-                    </div>
-                  </div>
-                  <div className="grid grid-cols-2 gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setMethodTab('email');
-                        setLocalMsg(null);
-                      }}
-                      className="py-2 px-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-zinc-950 font-bold text-[11px] cursor-pointer"
-                    >
-                      Dùng Email &amp; Mật khẩu
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void handleCopyUrl()}
-                      className="py-2 px-2 rounded-lg bg-zinc-800 border border-zinc-600 text-zinc-100 font-semibold text-[11px] flex items-center justify-center gap-1 cursor-pointer"
-                    >
-                      {copiedUrl ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
-                      <span>{copiedUrl ? 'Đã sao chép' : 'Copy link Chrome'}</span>
-                    </button>
-                  </div>
-                </div>
-              ) : (
-                <button
-                  type="button"
-                  data-testid="auth-google-signin-btn"
-                  disabled={authBusy}
-                  onClick={() => void onSignInGoogle(safeName, avatarId)}
-                  className="w-full py-2.5 px-4 rounded-xl bg-sky-500 hover:bg-sky-400 text-zinc-950 font-display font-bold text-sm flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-                >
-                  <LogIn className="w-4 h-4" />
-                  <span>
-                    {authBusy
-                      ? 'Đang kết nối Google...'
-                      : 'Đăng nhập / Đăng ký với Google'}
-                  </span>
-                </button>
-              )}
+              <button
+                type="button"
+                data-testid="auth-google-signin-btn"
+                disabled={authBusy}
+                onClick={() => void onSignInGoogle(safeName, avatarId)}
+                className="w-full py-2.5 px-4 rounded-xl bg-sky-500 hover:bg-sky-400 text-zinc-950 font-display font-bold text-sm flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                <LogIn className="w-4 h-4" />
+                <span>
+                  {authBusy
+                    ? 'Đang kết nối Google...'
+                    : 'Đăng nhập / Đăng ký với Google'}
+                </span>
+              </button>
             </div>
           )}
 

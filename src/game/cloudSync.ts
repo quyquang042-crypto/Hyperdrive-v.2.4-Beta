@@ -1,11 +1,15 @@
 import {
   createUserWithEmailAndPassword,
+  EmailAuthProvider,
   GoogleAuthProvider,
+  linkWithCredential,
+  reauthenticateWithCredential,
   sendPasswordResetEmail,
   signInWithCredential,
   signInWithEmailAndPassword,
   signInWithPopup,
   signOut,
+  updatePassword,
   updateProfile,
   User,
 } from 'firebase/auth';
@@ -683,14 +687,78 @@ export async function sendPasswordReset(email: string): Promise<void> {
   await sendPasswordResetEmail(auth, cleanEmail);
 }
 
-export async function signInWithGoogle(preferSafeMode = false): Promise<User> {
-  const inEmbeddedApk = isEmbeddedApkRuntime();
-  if (inEmbeddedApk) {
-    // Capacitor Android WebView lacks cross-window opener & native SHA-1 Google Play Services token handoff,
-    // causing Firebase /__/auth/handler to fail with "The requested action is invalid".
-    throw new Error('auth/apk-webview-google-blocked');
+export function hasPasswordProvider(user: User | null | undefined): boolean {
+  if (!user) return false;
+  return user.providerData.some((p) => p.providerId === 'password');
+}
+
+export function formatPasswordUpdateError(err: unknown): string {
+  const raw = err instanceof Error ? err.message : String(err);
+  const code = extractAuthErrorCode(err);
+  const lower = `${code} ${raw}`.toLowerCase();
+  if (lower.includes('weak-password')) {
+    return 'Mật khẩu quá yếu. Vui lòng nhập tối thiểu 6 ký tự.';
   }
-  const tryGisFirst = preferSafeMode;
+  if (lower.includes('wrong-password') || lower.includes('invalid-credential')) {
+    return 'Mật khẩu hiện tại chưa chính xác.';
+  }
+  if (lower.includes('requires-recent-login')) {
+    return 'Phiên đăng nhập đã cũ. Vui lòng đăng xuất rồi đăng nhập lại (hoặc bấm "Gửi email đặt lại mật khẩu").';
+  }
+  if (lower.includes('provider-already-linked')) {
+    return 'Tài khoản này đã được liên kết mật khẩu trước đó. Vui lòng nhập mật khẩu hiện tại để đổi.';
+  }
+  if (lower.includes('email-already-in-use') || lower.includes('credential-already-in-use')) {
+    return 'Email này đã gắn với một tài khoản khác.';
+  }
+  if (lower.includes('operation-not-allowed')) {
+    return 'Phương thức Email/Password chưa được bật trong Firebase Console (Authentication → Sign-in method → Email/Password).';
+  }
+  if (lower.includes('network-request-failed')) {
+    return 'Mất kết nối mạng. Vui lòng kiểm tra internet rồi thử lại.';
+  }
+  const suffix = code ? ` (${code})` : '';
+  return `Không thể cập nhật mật khẩu${suffix}. Vui lòng thử lại.`;
+}
+
+export async function setOrUpdateAccountPassword(
+  newPassword: string,
+  currentPassword?: string,
+): Promise<{ ok: boolean; mode: 'linked' | 'updated'; message: string }> {
+  const currentUser = auth.currentUser;
+  if (!currentUser) {
+    throw new Error('auth/user-not-found');
+  }
+  const userEmail = currentUser.email?.trim();
+  if (!userEmail) {
+    throw new Error('auth/missing-email');
+  }
+  if (!newPassword || newPassword.length < 6) {
+    throw new Error('auth/weak-password');
+  }
+  if (!hasPasswordProvider(currentUser)) {
+    const cred = EmailAuthProvider.credential(userEmail, newPassword);
+    await linkWithCredential(currentUser, cred);
+    return {
+      ok: true,
+      mode: 'linked',
+      message: 'Đã thiết lập mật khẩu thành công! Giờ bạn có thể đăng nhập bằng Gmail này và mật khẩu trên cả bản APK lẫn Web.',
+    };
+  }
+  if (currentPassword) {
+    const cred = EmailAuthProvider.credential(userEmail, currentPassword);
+    await reauthenticateWithCredential(currentUser, cred);
+  }
+  await updatePassword(currentUser, newPassword);
+  return {
+    ok: true,
+    mode: 'updated',
+    message: 'Đã đổi mật khẩu thành công!',
+  };
+}
+
+export async function signInWithGoogle(preferSafeMode = false): Promise<User> {
+  const tryGisFirst = preferSafeMode && !isEmbeddedApkRuntime();
 
   if (tryGisFirst) {
     try {
@@ -716,6 +784,7 @@ export async function signInWithGoogle(preferSafeMode = false): Promise<User> {
     }
     const shouldFallbackToGis =
       !tryGisFirst &&
+      !isEmbeddedApkRuntime() &&
       isStorageRestrictedContext() &&
       (msg.includes('missing-initial-state') ||
         msg.toLowerCase().includes('missing initial state') ||

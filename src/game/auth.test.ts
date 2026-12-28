@@ -3,6 +3,7 @@ import test from 'node:test';
 import {
   formatEmailAuthError,
   formatGoogleAuthError,
+  formatPasswordUpdateError,
   isValidEmailFormat,
 } from './cloudSync';
 
@@ -31,6 +32,14 @@ test('formatEmailAuthError maps common Firebase Auth codes and preserves unknown
   assert.match(formatEmailAuthError({ code: 'auth/operation-not-allowed' }), /Email\/Password/i);
   assert.match(formatEmailAuthError({ code: 'auth/network-request-failed' }), /kết nối mạng/i);
   assert.match(formatEmailAuthError({ code: 'auth/custom-weird-code' }), /auth\/custom-weird-code/);
+});
+
+test('formatPasswordUpdateError maps password link and update errors clearly', () => {
+  assert.match(formatPasswordUpdateError({ code: 'auth/weak-password' }), /6 ký tự/i);
+  assert.match(formatPasswordUpdateError({ code: 'auth/wrong-password' }), /chưa chính xác/i);
+  assert.match(formatPasswordUpdateError({ code: 'auth/requires-recent-login' }), /đăng xuất/i);
+  assert.match(formatPasswordUpdateError({ code: 'auth/provider-already-linked' }), /liên kết/i);
+  assert.match(formatPasswordUpdateError({ code: 'auth/operation-not-allowed' }), /Email\/Password/i);
 });
 
 test('isValidEmailFormat validates typical email inputs cleanly', () => {

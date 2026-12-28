@@ -28,11 +28,14 @@ import {
   flushPendingCloudSync,
   formatEmailAuthError,
   formatGoogleAuthError,
+  formatPasswordUpdateError,
+  hasPasswordProvider,
   loadCloudProfile,
   registerWithEmail,
   saveCloudProfile,
   searchRegisteredUsers,
   sendPasswordReset,
+  setOrUpdateAccountPassword,
   signInWithEmail,
   signInWithGoogle,
   signOutGoogle,
@@ -1244,6 +1247,25 @@ export default function App() {
     [handleUpdateLocalProfile],
   );
 
+  const handleClearAuthError = useCallback(() => {
+    setAuthError(null);
+  }, []);
+
+  const handleSetAccountPassword = useCallback(
+    async (
+      newPassword: string,
+      currentPassword?: string,
+    ): Promise<{ ok: boolean; mode?: 'linked' | 'updated'; message: string }> => {
+      try {
+        const res = await setOrUpdateAccountPassword(newPassword, currentPassword);
+        return { ok: true, mode: res.mode, message: res.message };
+      } catch (err) {
+        return { ok: false, message: formatPasswordUpdateError(err) };
+      }
+    },
+    [],
+  );
+
   const handleResetPassword = useCallback(
     async (email: string): Promise<{ ok: boolean; message: string }> => {
       try {
@@ -2384,11 +2406,14 @@ export default function App() {
           bestDriftScore={hud.bestDriftScore ?? hud.driftScore}
           authBusy={authBusy}
           authError={authError}
+          hasPasswordLinked={hasPasswordProvider(cloudUser)}
           onUpdateProfile={handleUpdateLocalProfile}
           onUpdateCustomAvatar={handleUpdateCustomAvatar}
           onSignInGoogle={handleSignInGoogle}
           onOpenAuthModal={handleOpenAuthModalFromSubModal}
           onSignOutGoogle={handleSignOutGoogle}
+          onSetAccountPassword={handleSetAccountPassword}
+          onResetPassword={handleResetPassword}
           onOpenShop={() => setSubModal('shop')}
           onClose={handleCloseSubModal}
         />
@@ -2575,6 +2600,7 @@ export default function App() {
           onSignInEmail={handleAuthSignInEmail}
           onResetPassword={handleResetPassword}
           onSkipGuest={handleAuthSkipGuest}
+          onClearAuthError={handleClearAuthError}
         />
       )}
 
