@@ -270,6 +270,7 @@ export class GameEngine {
   private cruiseTargetKmh: number | null = null;
   private spawnPoint = { x: 0, z: 120, heading: 0 };
   private lastAdaptiveScale = 1.0;
+  private currentPixelRatio = 1.0;
   private lastNearPlane = 0.45;
   private lastFarPlane = 7200;
   private lastDeepFrontierState = false;
@@ -464,20 +465,20 @@ export class GameEngine {
       }
     })();
 
-    // 2. Renderer setup
+    // 2. Renderer setup (disable costly 4x hardware MSAA only on mobile GPUs to unlock major FPS gains)
+    const isMobileGpu =
+      typeof navigator !== 'undefined' &&
+      /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '');
     this.renderer = new THREE.WebGLRenderer({
-      antialias: !this.isSoftwareGl,
+      antialias: !this.isSoftwareGl && !isMobileGpu,
       powerPreference: 'high-performance',
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.18;
-    this.renderer.setPixelRatio(
-      this.isSoftwareGl
-        ? 1
-        : Math.min(window.devicePixelRatio || 1, 1.0) *
-            this.settings.performance.resolutionScale,
-    );
+    const initDpr = this.computeTargetDpr();
+    this.currentPixelRatio = initDpr;
+    this.renderer.setPixelRatio(initDpr);
     this.lastAdaptiveScale = this.settings.performance.resolutionScale;
     this.renderer.shadowMap.enabled =
       !this.isSoftwareGl && this.settings.performance.shadowQuality !== 'off';
@@ -686,6 +687,42 @@ export class GameEngine {
     this.renderer.render(this.scene, this.camera);
   }
 
+  private isMobileGpu(): boolean {
+    return (
+      typeof navigator !== 'undefined' &&
+      /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '')
+    );
+  }
+
+  private computeTargetDpr(): number {
+    if (this.isSoftwareGl) return 1;
+    const preset = this.settings.performance.preset;
+    const userScale = Math.max(0.6, Math.min(1.0, this.settings.performance.resolutionScale || 1.0));
+    const mobile = this.isMobileGpu();
+    const maxDpr = mobile
+      ? preset === 'ultra'
+        ? 1.5
+        : preset === 'high' || preset === 'custom'
+          ? 1.25
+          : preset === 'medium'
+            ? 1.15
+            : preset === 'low'
+              ? 1.0
+              : 0.85
+      : preset === 'ultra'
+        ? 2.0
+        : preset === 'high' || preset === 'custom'
+          ? 1.75
+          : preset === 'medium'
+            ? 1.5
+            : preset === 'low'
+              ? 1.25
+              : 1.0;
+    const nativeCap = Math.min(window.devicePixelRatio || 1, maxDpr);
+    const effScale = preset === 'ultra' ? 1.0 : userScale;
+    return Math.max(0.75, nativeCap * effScale);
+  }
+
   private syncUltraAndGraphicsState(): void {
     const preset = this.settings.performance.preset;
     const isUltra = preset === 'ultra';
@@ -715,29 +752,18 @@ export class GameEngine {
 
     const w = Math.max(2, this.container.clientWidth);
     const h = Math.max(2, this.container.clientHeight);
-    const maxDpr = isUltra
-      ? 1.75
-      : isSuperOpt
-        ? 0.85
-        : preset === 'high'
-          ? 1.15
-          : preset === 'medium'
-            ? 1.0
-            : 0.9;
-    const dpr = this.isSoftwareGl
-      ? 1
-      : isSuperOpt
-        ? 0.85
-        : Math.min(window.devicePixelRatio || 1, maxDpr) *
-          (isUltra ? 1.0 : this.settings.performance.resolutionScale);
+    const dpr = this.computeTargetDpr();
 
     if (!this.isSoftwareGl) {
       this.lastAdaptiveScale = isUltra
         ? 1.0
         : isSuperOpt
-          ? 0.85
+          ? Math.min(0.85, this.settings.performance.resolutionScale)
           : this.settings.performance.resolutionScale;
-      this.renderer.setPixelRatio(dpr);
+      if (Math.abs(dpr - this.currentPixelRatio) >= 0.025) {
+        this.currentPixelRatio = dpr;
+        this.renderer.setPixelRatio(dpr);
+      }
       const shadowsOn = !isSuperOpt && (isUltra || this.settings.performance.shadowQuality !== 'off');
       this.renderer.shadowMap.enabled = shadowsOn;
       this.renderer.shadowMap.type = isUltra ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
@@ -761,7 +787,8 @@ export class GameEngine {
       this.settings.performance.reduceVisualEffects,
     );
     this.cameraCtrl.setCameraEffectsEnabled(this.settings.gameplay.cameraEffectsEnabled);
-    const anisoSetting = this.settings.performance.anisotropicFiltering ?? (isUltra ? '16x' : preset === 'high' ? '8x' : '4x');
+    const anisoSetting =
+      this.settings.performance.anisotropicFiltering ?? (isUltra ? '16x' : '8x');
     const anisoNum =
       isSuperOpt || anisoSetting === 'off'
         ? 1
@@ -778,7 +805,7 @@ export class GameEngine {
     const postFxWanted =
       !isSuperOpt &&
       (isUltra ||
-        preset === 'high' ||
+        (preset === 'high' && !this.isMobileGpu()) ||
         (preset === 'custom' &&
           (bloomVal > 0.05 ||
             sharpenVal > 0.05 ||
@@ -4600,36 +4627,38 @@ export class GameEngine {
           reduceEffects: this.settings.performance.reduceVisualEffects,
           speedKms: this.lightSpeedRuntime.currentSpeedKms,
         });
-        this.audio.updateCosmicMusicLayer(
-          this.mapId === 'cosmic_frontier',
-          this.cosmicZoneTelemetry.inEnergyTunnel,
-          this.cosmicZoneTelemetry.inLowGravity,
-          dt,
-        );
+        if (this.frameCounter % 3 === 0) {
+          this.audio.updateCosmicMusicLayer(
+            this.mapId === 'cosmic_frontier',
+            this.cosmicZoneTelemetry.inEnergyTunnel,
+            this.cosmicZoneTelemetry.inLowGravity,
+            dt * 3,
+          );
 
-        this.audio.updateCaveAcoustics(
-          this.mapId === 'endless_cave',
-          this.mapId === 'endless_cave' ? getCaveSectionInfo(activeZ).cavernFactor : 0,
-          this.isWalking ? 0 : this.vehicleState.speedKmh,
-        );
+          this.audio.updateCaveAcoustics(
+            this.mapId === 'endless_cave',
+            this.mapId === 'endless_cave' ? getCaveSectionInfo(activeZ).cavernFactor : 0,
+            this.isWalking ? 0 : this.vehicleState.speedKmh,
+          );
 
-        // Spatial NPC traffic audio around active player
-        const listenerX = this.isWalking ? this.characterState.x : this.vehicleState.x;
-        const listenerZ = this.isWalking ? this.characterState.z : this.vehicleState.z;
-        const npcSample = this.traffic.getNearestTrafficAudioSample(
-          listenerX,
-          listenerZ,
-          this.settings.performance.trafficDensity,
-          this.mapId,
-        );
-        this.audio.updateNpcTrafficAudio(
-          npcSample.distM,
-          npcSample.speedMs,
-          npcSample.closingMs,
-          this.worldTimeScale > 0.001,
-          dt,
-          npcSample.isSupercar,
-        );
+          // Spatial NPC traffic audio around active player (throttled ~20 Hz for lower CPU overhead)
+          const listenerX = this.isWalking ? this.characterState.x : this.vehicleState.x;
+          const listenerZ = this.isWalking ? this.characterState.z : this.vehicleState.z;
+          const npcSample = this.traffic.getNearestTrafficAudioSample(
+            listenerX,
+            listenerZ,
+            this.settings.performance.trafficDensity,
+            this.mapId,
+          );
+          this.audio.updateNpcTrafficAudio(
+            npcSample.distM,
+            npcSample.speedMs,
+            npcSample.closingMs,
+            this.worldTimeScale > 0.001,
+            dt * 3,
+            npcSample.isSupercar,
+          );
+        }
 
         // Speed Visualization Model Library + Mach 1+ Passing Events
         const passingEvents = this.modelVisualizer.update(
@@ -4887,27 +4916,47 @@ export class GameEngine {
         this.fpsSum += perfReport.fps;
         this.fpsSampleCount += 1;
       }
-      // Honest High & Ultra presets: NEVER silently downgrade Ultra or High unless user explicitly picks Performance dynamic mode
+      // Respect the user's resolutionScale honestly! Only auto-downscale if the user explicitly picks Performance dynamic mode.
       const allowAdaptiveDownscale =
         this.settings.performance.preset !== 'ultra' &&
-        (this.settings.performance.preset !== 'high' ||
-          this.settings.performance.dynamicQualityMode === 'performance');
+        this.settings.performance.dynamicQualityMode === 'performance';
       if (
         !this.isSoftwareGl &&
         allowAdaptiveDownscale &&
         Math.abs(perfReport.adaptiveScale - this.lastAdaptiveScale) >= 0.08
       ) {
         this.lastAdaptiveScale = perfReport.adaptiveScale;
-        const capDpr =
-          this.settings.performance.preset === 'high'
-            ? 1.0
-            : this.settings.performance.preset === 'medium'
-              ? 0.9
-              : this.settings.performance.preset === 'super_optimized'
-                ? 0.72
-                : 0.82;
-        const finalScale = Math.max(0.62, Math.min(capDpr, capDpr * perfReport.adaptiveScale));
-        this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, finalScale));
+        const baseDpr = this.computeTargetDpr();
+        const scaleRatio =
+          this.settings.performance.resolutionScale > 0.01
+            ? Math.min(1.0, perfReport.adaptiveScale / this.settings.performance.resolutionScale)
+            : 1.0;
+        const nextDpr = Math.max(0.8, baseDpr * scaleRatio);
+        if (Math.abs(nextDpr - this.currentPixelRatio) >= 0.04) {
+          this.currentPixelRatio = nextDpr;
+          this.renderer.setPixelRatio(nextDpr);
+          if (this.ultraPost.isActive()) {
+            const cw = Math.max(2, this.container.clientWidth);
+            const ch = Math.max(2, this.container.clientHeight);
+            this.ultraPost.configure({
+              enabled: true,
+              isSoftwareGl: false,
+              qualityScale: getUltraQualityFactor(
+                this.settings.performance.preset,
+                this.adminState.enabled,
+              ),
+              width: cw,
+              height: ch,
+              dpr: nextDpr,
+              bloomIntensity: this.settings.performance.bloomIntensity ?? 0.45,
+              shaderPreset: this.settings.performance.shaderPreset ?? 'cinematic',
+              volumetricRays: this.settings.performance.volumetricRays !== false,
+              chromaticAberration: Boolean(this.settings.performance.chromaticAberration),
+              sharpeningLevel: this.settings.performance.sharpeningLevel ?? 0.35,
+              motionBlur: Boolean(this.settings.performance.motionBlur),
+            });
+          }
+        }
       }
 
       const isMovingForShadow =

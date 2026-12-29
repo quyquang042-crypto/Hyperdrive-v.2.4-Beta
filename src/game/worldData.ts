@@ -261,6 +261,17 @@ export function isWindingRoadClear(
   objectRadius: number,
   mapId: MapId,
 ): boolean {
+  if (mapId === 'desert_frontier') {
+    const req = 22.5 + Math.max(0, objectRadius) + 6.5;
+    if (
+      Math.abs(x) < req ||
+      Math.abs(x - 1200) < req ||
+      Math.abs(z - getNearestHighwayLine(z)) < req
+    ) {
+      return false;
+    }
+    return true;
+  }
   if (
     mapId !== 'tropical_jungle' &&
     mapId !== 'alpine_coast' &&
@@ -274,14 +285,14 @@ export function isWindingRoadClear(
   }
   const roadHalf =
     mapId === 'mountain'
-      ? 8.5
+      ? 9.5
       : mapId === 'cosmic_frontier'
         ? 22.0
         : mapId === 'endless_cave'
           ? 18.0
-          : 15.5;
-  const requiredPerp = roadHalf + Math.max(0, objectRadius) + 5.5;
-  const sampleSpan = Math.min(68, Math.max(12, objectRadius * 0.95));
+          : 16.5;
+  const requiredPerp = roadHalf + Math.max(0, objectRadius) + 6.5;
+  const sampleSpan = Math.min(84, Math.max(16, objectRadius * 1.1));
   const offsets = [0, -sampleSpan, sampleSpan, -sampleSpan * 0.5, sampleSpan * 0.5];
   for (let i = 0; i < offsets.length; i++) {
     const sz = z + offsets[i];
@@ -640,29 +651,25 @@ export function isMountainClear(
   }
 
   if (mapId === 'desert_frontier') {
-    if (Math.abs(mx) < rad + 100 || Math.abs(mx - 1200) < rad + 100) return false;
-    if (Math.abs(mz - getNearestHighwayLine(mz)) < rad + 100) return false;
+    if (Math.abs(mx) < rad + 120 || Math.abs(mx - 1200) < rad + 120) return false;
+    if (Math.abs(mz - getNearestHighwayLine(mz)) < rad + 120) return false;
     return true;
   }
 
   // tropical_jungle, alpine_coast, mountain, serpent_canyon & neon_pass
-  const sampleOff = rad * 0.65;
-  const midOff = rad * 0.32;
-  const roadPad = mapId === 'mountain' ? rad + 52 : rad + 92;
-  const s0 = getWindingRoadSlopeScale(mz, mapId);
-  const s1 = getWindingRoadSlopeScale(mz - sampleOff, mapId);
-  const s2 = getWindingRoadSlopeScale(mz + sampleOff, mapId);
-  const s3 = getWindingRoadSlopeScale(mz - midOff, mapId);
-  const s4 = getWindingRoadSlopeScale(mz + midOff, mapId);
-  if (
-    Math.abs(mx - getMapWindingRoadX(mz, mapId)) < roadPad * s0 ||
-    Math.abs(mx - getMapWindingRoadX(mz - sampleOff, mapId)) < (roadPad - 14) * s1 ||
-    Math.abs(mx - getMapWindingRoadX(mz + sampleOff, mapId)) < (roadPad - 14) * s2 ||
-    Math.abs(mx - getMapWindingRoadX(mz - midOff, mapId)) < (roadPad - 6) * s3 ||
-    Math.abs(mx - getMapWindingRoadX(mz + midOff, mapId)) < (roadPad - 6) * s4
-  ) {
-    return false;
+  // Sample 7 points along the curved corridor across the full mountain base diameter
+  const roadPad = mapId === 'mountain' ? rad + 92 : rad + 115;
+  const fracs = [-1.0, -0.66, -0.33, 0, 0.33, 0.66, 1.0];
+  for (let i = 0; i < fracs.length; i++) {
+    const f = fracs[i];
+    const sz = mz + rad * f;
+    const s = getWindingRoadSlopeScale(sz, mapId);
+    const radialShrink = Math.abs(f) * 10;
+    if (Math.abs(mx - getMapWindingRoadX(sz, mapId)) < (roadPad - radialShrink) * s) {
+      return false;
+    }
   }
+  const sampleOff = rad * 0.72;
   if (
     queryWater(mx, mz, mapId).inWater ||
     queryWater(mx + sampleOff, mz, mapId).inWater ||
@@ -1279,8 +1286,8 @@ export function getRawTerrainHeight(
     const dParallel = Math.abs(x - 1200);
     const dCross = Math.abs(z - getNearestHighwayLine(z));
     const distRoad = Math.min(dMain, dParallel, dCross);
-    const bedDepth = distRoad <= 38 ? -0.65 : distRoad <= 58 ? -0.65 * (1 - (distRoad - 38) / 20) : 0;
-    const clear = Math.min(1, Math.max(0, (distRoad - 66) / 76));
+    const bedDepth = distRoad <= 44 ? -0.82 : distRoad <= 66 ? -0.82 * (1 - (distRoad - 44) / 22) : 0;
+    const clear = Math.min(1, Math.max(0, (distRoad - 72) / 80));
     const dunes =
       sinWrapped(x, 0.0042) * cosWrapped(z, 0.0032) * 10.5 +
       sinWrapped(x + z * 0.5, 0.009) * 3.8 +
@@ -1323,14 +1330,14 @@ export function getRawTerrainHeight(
       return climbY - 2.6 * bank * roadShoulderFade;
     }
     // Keep terrain cleanly below the curved mountain road so snow/rock never cuts across any lane
-    if (dRoad <= 68) {
-      return climbY - 0.9;
+    if (dRoad <= 78) {
+      return climbY - 1.1;
     }
-    if (dRoad <= 88) {
-      const shoulder = (dRoad - 68) / 20;
-      return climbY - 0.9 * (1 - shoulder);
+    if (dRoad <= 104) {
+      const shoulder = (dRoad - 78) / 26;
+      return climbY - 1.1 * (1 - shoulder);
     }
-    const t = Math.min(1, Math.max(0, (dRoad - 88) / 96));
+    const t = Math.min(1, Math.max(0, (dRoad - 104) / 100));
     const clear = t * t * (3 - 2 * t);
     const ridge =
       Math.abs(sinWrapped(x - roadX * 0.4, 0.0024)) * 64 +
@@ -1366,13 +1373,13 @@ export function getRawTerrainHeight(
     const roadX = getMapWindingRoadX(z, 'serpent_canyon');
     const dRoad = Math.abs(x - roadX) / getWindingRoadSlopeScale(z, 'serpent_canyon');
     const elev = getSerpentCanyonElevation(z);
-    if (dRoad <= 62) {
-      return elev - 0.9;
+    if (dRoad <= 68) {
+      return elev - 1.15;
     }
-    if (dRoad <= 82) {
-      return elev - 0.9 * (1 - (dRoad - 62) / 20);
+    if (dRoad <= 92) {
+      return elev - 1.15 * (1 - (dRoad - 68) / 24);
     }
-    const t = Math.min(1, Math.max(0, (dRoad - 82) / 80));
+    const t = Math.min(1, Math.max(0, (dRoad - 92) / 84));
     const clear = t * t * (3 - 2 * t);
     const ridge = Math.abs(sinWrapped(x - roadX * 0.5, 0.0052)) * 28 + 10;
     return elev + ridge * clear;
@@ -1382,13 +1389,13 @@ export function getRawTerrainHeight(
     const roadX = getMapWindingRoadX(z, 'neon_pass');
     const dRoad = Math.abs(x - roadX) / getWindingRoadSlopeScale(z, 'neon_pass');
     const elev = getNeonPassElevation(z);
-    if (dRoad <= 62) {
-      return elev - 0.9;
+    if (dRoad <= 68) {
+      return elev - 1.15;
     }
-    if (dRoad <= 82) {
-      return elev - 0.9 * (1 - (dRoad - 62) / 20);
+    if (dRoad <= 92) {
+      return elev - 1.15 * (1 - (dRoad - 68) / 24);
     }
-    const t = Math.min(1, Math.max(0, (dRoad - 82) / 80));
+    const t = Math.min(1, Math.max(0, (dRoad - 92) / 84));
     const clear = t * t * (3 - 2 * t);
     const cliff = Math.abs(cosWrapped(x * 0.8 + z * 0.35, 0.0046)) * 34 + 12;
     return elev + cliff * clear;

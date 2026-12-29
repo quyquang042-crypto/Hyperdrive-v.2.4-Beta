@@ -9,6 +9,7 @@ import { GameModesModal } from './components/GameModesModal';
 import { GarageModal } from './components/GarageModal';
 import { HudEditorModal } from './components/HudEditorModal';
 import { IntroOverlay } from './components/IntroOverlay';
+import { LoadingOverlay } from './components/LoadingOverlay';
 import { ModelLibraryModal } from './components/ModelLibraryModal';
 import { MultiplayerModal } from './components/MultiplayerModal';
 import { ChallengeResultModal, PauseModal } from './components/PauseAndResultModals';
@@ -17,6 +18,7 @@ import { PasswordSetupModal } from './components/PasswordSetupModal';
 import { ProfileModal } from './components/ProfileModal';
 import { SettingsModal } from './components/SettingsModal';
 import { ShopModal } from './components/ShopModal';
+import { TitleAnimatedBackground } from './components/TitleAnimatedBackground';
 import { TitleScreen } from './components/TitleScreen';
 import { WorldMapModal } from './components/WorldMapModal';
 import { OfflineIndicator } from './components/PWAInstallButton';
@@ -62,6 +64,7 @@ import {
 } from './game/adminSystem';
 import { detectNewlyUnlockedAchievement, getAchievementState } from './game/achievements';
 import { getAircraftDefaultTelemetry } from './game/aircraftPhysics';
+import { AudioManager } from './game/audioManager';
 import { GameEngine } from './game/GameEngine';
 import { getHelicopterDefaultTelemetry } from './game/helicopterPhysics';
 import {
@@ -128,6 +131,7 @@ import {
   VehicleStyleId,
 } from './game/types';
 import { getVehiclePriceGold, isVehicleUnlocked, VEHICLE_LIST, VEHICLES } from './game/vehiclesData';
+import { MAPS_META } from './game/worldData';
 
 type SubModal =
   | 'none'
@@ -364,6 +368,20 @@ export default function App() {
   const [activeMode, setActiveMode] = useState<GameModeId>('free_drive');
   const [subModal, setSubModal] = useState<SubModal>('none');
   const [modelLibraryOpen, setModelLibraryOpen] = useState(false);
+  const [worldLoading, setWorldLoading] = useState<{
+    active: boolean;
+    title: string;
+    stageLabel: string;
+    progressPct: number;
+  }>({
+    active: false,
+    title: 'Đang tải thế giới 3D',
+    stageLabel: 'Khởi tạo...',
+    progressPct: 0,
+  });
+  const worldLoadingRef = useRef(false);
+  const menuAudioRef = useRef<AudioManager | null>(null);
+  const playtimeTimerRef = useRef<number | null>(null);
   const [hud, setHud] = useState<HudSnapshot>(() => ({
     ...INITIAL_HUD,
     mapId: loadSelectedMap(),
@@ -425,6 +443,22 @@ export default function App() {
   showStartupAuthRef.current = showStartupAuth;
   const adminEnabledRef = useRef(adminState.enabled);
   adminEnabledRef.current = adminState.enabled;
+  const adminStateRef = useRef(adminState);
+  adminStateRef.current = adminState;
+  const selectedMapIdRef = useRef(selectedMapId);
+  selectedMapIdRef.current = selectedMapId;
+  const selectedVehicleIdRef = useRef(selectedVehicleId);
+  selectedVehicleIdRef.current = selectedVehicleId;
+  const customMapRef = useRef(customMap);
+  customMapRef.current = customMap;
+  const settingsRef = useRef(settings);
+  settingsRef.current = settings;
+  const equippedAccessoriesRef = useRef(equippedAccessories);
+  equippedAccessoriesRef.current = equippedAccessories;
+  const autoRotateRef = useRef(autoRotate);
+  autoRotateRef.current = autoRotate;
+  const nitroLevelRef = useRef(nitroLevel);
+  nitroLevelRef.current = nitroLevel;
   const musicPlayingRef = useRef(settings.audio.musicPlaying);
   musicPlayingRef.current = settings.audio.musicPlaying;
 
@@ -444,16 +478,13 @@ export default function App() {
     return () => window.removeEventListener('resize', checkOrientation);
   }, []);
 
-  // Unlock Web Audio & looping OST cleanly on the first user gesture AFTER the Start gate is clicked
+  // Unlock Web Audio & looping OST cleanly on the first user gesture AFTER the Start gate & intro video complete
   useEffect(() => {
     const unlock = () => {
       if (!startGatePassedRef.current) return;
-      const audio = engineRef.current?.audio;
+      const audio = engineRef.current?.audio ?? menuAudioRef.current;
       if (!audio) return;
       audio.init();
-      if (showIntroRef.current) {
-        audio.playCinematicIntro();
-      }
     };
     window.addEventListener('pointerdown', unlock, { passive: true });
     window.addEventListener('keydown', unlock, { passive: true });
@@ -706,21 +737,26 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Initialize Three.js GameEngine once inside isolated ref container
-  useEffect(() => {
+  // Lazy-initialize Three.js GameEngine ONLY when entering Drive, Modes, Teleport, or Garage
+  // so the Main Menu, Settings, and animated background stay silky smooth at 60 FPS!
+  const initGameEngine = useCallback((): GameEngine | null => {
+    if (engineRef.current) return engineRef.current;
     const mount = canvasMountRef.current;
-    if (!mount) return;
+    if (!mount) return null;
 
-    const autostart = new URLSearchParams(window.location.search).get('autostart') === '1';
-    document.body.dataset.state = autostart ? 'playing' : 'title';
+    if (menuAudioRef.current) {
+      menuAudioRef.current.dispose();
+      menuAudioRef.current = null;
+    }
 
+    const activeVehicleId = selectedVehicleIdRef.current;
     const engine = new GameEngine(
       mount,
-      selectedMapId,
-      selectedVehicleId,
-      customMap[selectedVehicleId],
-      settings,
-      adminState,
+      selectedMapIdRef.current,
+      activeVehicleId,
+      customMapRef.current[activeVehicleId],
+      settingsRef.current,
+      adminStateRef.current,
       {
         onHudUpdate: (snapshot) => {
           setHud(snapshot);
@@ -822,11 +858,12 @@ export default function App() {
     );
     engineRef.current = engine;
     engine.setHyperdriverX14Unlocked(hyperdriverUnlockedRef.current);
-    engine.setEquippedAccessories(equippedAccessories);
+    engine.setEquippedAccessories(equippedAccessoriesRef.current);
     engine.setOwnedShopItems(ownedShopItemsRef.current);
-    engine.setGarageAutoRotate(autoRotate);
+    engine.setGarageAutoRotate(autoRotateRef.current);
     engine.setInitialPlaytime(playtimeSecondsRef.current);
     engine.setLightSpeedAuthorized(lightSpeedAuthorizedRef.current);
+    engine.setNitroLevel(nitroLevelRef.current);
     if (cloudUserRef.current) {
       void cloudUserRef.current
         .getIdToken()
@@ -841,7 +878,10 @@ export default function App() {
       initialRank,
     );
 
-    const playtimeTimer = window.setInterval(() => {
+    if (playtimeTimerRef.current !== null) {
+      window.clearInterval(playtimeTimerRef.current);
+    }
+    playtimeTimerRef.current = window.setInterval(() => {
       const currentPlaytime = engineRef.current?.getPlaytimeSeconds();
       if (typeof currentPlaytime === 'number' && currentPlaytime > playtimeSecondsRef.current) {
         playtimeSecondsRef.current = currentPlaytime;
@@ -850,34 +890,119 @@ export default function App() {
       }
     }, 5000);
 
+    return engine;
+  }, []);
+
+  // Only auto-create 3D engine immediately when ?autostart=1 is present; otherwise keep menu super light at 60 FPS!
+  useEffect(() => {
+    const autostart = new URLSearchParams(window.location.search).get('autostart') === '1';
+    document.body.dataset.state = autostart ? 'playing' : 'title';
     if (autostart) {
-      setScreen('playing');
-      engine.setScreen('playing', 'none');
-    } else {
-      engine.setScreen('title', 'title');
+      const engine = initGameEngine();
+      if (engine) {
+        setScreen('playing');
+        engine.setScreen('playing', 'none');
+      }
     }
 
     return () => {
-      window.clearInterval(playtimeTimer);
-      const finalPlaytime = engine.getPlaytimeSeconds();
-      if (finalPlaytime > playtimeSecondsRef.current) {
-        savePlaytimeSeconds(finalPlaytime);
+      if (playtimeTimerRef.current !== null) {
+        window.clearInterval(playtimeTimerRef.current);
+        playtimeTimerRef.current = null;
       }
-      engine.dispose();
-      engineRef.current = null;
+      if (menuAudioRef.current) {
+        menuAudioRef.current.dispose();
+        menuAudioRef.current = null;
+      }
+      const engine = engineRef.current;
+      if (engine) {
+        const finalPlaytime = engine.getPlaytimeSeconds();
+        if (finalPlaytime > playtimeSecondsRef.current) {
+          savePlaytimeSeconds(finalPlaytime);
+        }
+        engine.dispose();
+        engineRef.current = null;
+      }
     };
-    // Mount once; state updates flow via imperative engine methods
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [initGameEngine]);
+
+  const waitNextPaint = () =>
+    new Promise<void>((resolve) => {
+      requestAnimationFrame(() => window.setTimeout(resolve, 40));
+    });
+
+  const runWithWorldLoading = useCallback(
+    async (title: string, onReady: (engine: GameEngine) => void) => {
+      if (worldLoadingRef.current) return;
+      worldLoadingRef.current = true;
+      const isFirstBoot = !engineRef.current;
+      setWorldLoading({
+        active: true,
+        title,
+        stageLabel: isFirstBoot ? 'Đang khởi tạo engine 3D...' : 'Đang chuẩn bị đường đua...',
+        progressPct: isFirstBoot ? 14 : 38,
+      });
+      await waitNextPaint();
+
+      let engine = engineRef.current;
+      if (!engine) {
+        engine = initGameEngine();
+        setWorldLoading({
+          active: true,
+          title,
+          stageLabel: 'Đang tải địa hình, thành phố & xe...',
+          progressPct: 62,
+        });
+        await waitNextPaint();
+      } else {
+        setWorldLoading({
+          active: true,
+          title,
+          stageLabel: 'Đang đồng bộ bản đồ & vật lý...',
+          progressPct: 72,
+        });
+        await waitNextPaint();
+      }
+
+      if (engine) {
+        engine.setRenderSuspended(false);
+        onReady(engine);
+        setWorldLoading({
+          active: true,
+          title,
+          stageLabel: 'Hoàn tất biên dịch ánh sáng...',
+          progressPct: 92,
+        });
+        await waitNextPaint();
+      }
+
+      setWorldLoading({
+        active: true,
+        title,
+        stageLabel: 'Sẵn sàng!',
+        progressPct: 100,
+      });
+      await new Promise<void>((resolve) => window.setTimeout(resolve, isFirstBoot ? 180 : 110));
+      setWorldLoading((prev) => ({ ...prev, active: false }));
+      worldLoadingRef.current = false;
+    },
+    [initGameEngine],
+  );
 
   useEffect(() => {
     engineRef.current?.setOwnedShopItems(ownedShopItems);
   }, [ownedShopItems]);
 
-  // Pause 3D rendering, physics, and HUD churn while Intro, AuthModal, or PasswordSetupModal covers the screen (fixes Android typing lag).
+  // Keep 3D rendering completely suspended during Intro, Auth, Main Menu, Settings, Shop, Profile, Map, Modes, Rank
+  // so menu & animated background stay locked at 60 FPS! Only render 3D when Playing, Paused, Garage, or Loading.
   useEffect(() => {
-    engineRef.current?.setRenderSuspended(showIntro || showStartupAuth || needsPasswordSetup);
-  }, [showIntro, showStartupAuth, needsPasswordSetup]);
+    const needs3d =
+      !showIntro &&
+      !showStartupAuth &&
+      !needsPasswordSetup &&
+      (screen !== 'title' || subModal === 'garage' || worldLoading.active);
+    engineRef.current?.setRenderSuspended(!needs3d);
+  }, [showIntro, showStartupAuth, needsPasswordSetup, screen, subModal, worldLoading.active]);
 
   useEffect(() => {
     if (hud.multiplayer.race?.active && !hud.multiplayer.race.finished) {
@@ -912,13 +1037,12 @@ export default function App() {
 
   const handlePlay = useCallback(() => {
     ensureUnlockedVehicleActive();
-    setSubModal('none');
-    setScreen('playing');
-    if (!showStartupAuthRef.current && !showIntroRef.current) {
-      engineRef.current?.setRenderSuspended(false);
-    }
-    engineRef.current?.setScreen('playing', 'none');
-  }, [ensureUnlockedVehicleActive]);
+    void runWithWorldLoading('Đang vào đường đua', (engine) => {
+      setSubModal('none');
+      setScreen('playing');
+      engine.setScreen('playing', 'none');
+    });
+  }, [ensureUnlockedVehicleActive, runWithWorldLoading]);
 
   const handlePause = useCallback(() => {
     setSubModal('none');
@@ -986,10 +1110,20 @@ export default function App() {
   };
 
   const handleOpenGarage = () => {
+    if (!engineRef.current) {
+      void runWithWorldLoading('Đang mở Garage 3D', (engine) => {
+        setSubModal('garage');
+        setActiveGarageAngle('exterior');
+        engine.setScreen(screenRef.current, 'garage');
+        engine.setGarageCameraAngle('exterior');
+      });
+      return;
+    }
     setSubModal('garage');
     setActiveGarageAngle('exterior');
-    engineRef.current?.setScreen(screenRef.current, 'garage');
-    engineRef.current?.setGarageCameraAngle('exterior');
+    engineRef.current.setRenderSuspended(false);
+    engineRef.current.setScreen(screenRef.current, 'garage');
+    engineRef.current.setGarageCameraAngle('exterior');
   };
 
   const handleCloseSubModal = () => {
@@ -1047,6 +1181,9 @@ export default function App() {
     setSettings(next);
     saveSettings(next);
     engineRef.current?.updateSettings(next);
+    if (!engineRef.current && menuAudioRef.current) {
+      menuAudioRef.current.setSettings(next.audio);
+    }
   };
 
   const handleSelectMusicStyle = (style: MusicStyleId) => {
@@ -1060,6 +1197,10 @@ export default function App() {
         },
       };
       saveSettings(next);
+      if (!engineRef.current && menuAudioRef.current) {
+        menuAudioRef.current.setSettings(next.audio);
+        menuAudioRef.current.bootBackgroundMusic();
+      }
       return next;
     });
     engineRef.current?.setMusicStyle(style);
@@ -1068,25 +1209,46 @@ export default function App() {
   const handleSelectTitleBg = useCallback((bg: TitleBgStyleId) => {
     setTitleBg(bg);
     saveTitleBackground(bg);
-    engineRef.current?.audio.playUiClick(780);
+    (engineRef.current?.audio ?? menuAudioRef.current)?.playUiClick(780);
   }, []);
 
   const handleToggleMusicPlaying = useCallback(() => {
-    engineRef.current?.setMusicPlaying(!musicPlayingRef.current);
+    const nextPlaying = !musicPlayingRef.current;
+    if (engineRef.current) {
+      engineRef.current.setMusicPlaying(nextPlaying);
+      return;
+    }
+    setSettings((prev) => {
+      const next = {
+        ...prev,
+        audio: {
+          ...prev.audio,
+          musicPlaying: nextPlaying,
+        },
+      };
+      saveSettings(next);
+      menuAudioRef.current?.setSettings(next.audio);
+      menuAudioRef.current?.setMusicPlaying(nextPlaying);
+      return next;
+    });
   }, []);
 
   const handleStartMode = (mode: GameModeId) => {
     ensureUnlockedVehicleActive();
     setActiveMode(mode);
-    setSubModal('none');
-    setScreen('playing');
-    engineRef.current?.startGameMode(mode);
+    void runWithWorldLoading('Đang tải chế độ chơi', (engine) => {
+      setSubModal('none');
+      setScreen('playing');
+      engine.startGameMode(mode);
+    });
   };
 
   const handleTeleportZone = (zoneId: string) => {
-    setSubModal('none');
-    setScreen('playing');
-    engineRef.current?.teleportToZone(zoneId);
+    void runWithWorldLoading('Đang dịch chuyển', (engine) => {
+      setSubModal('none');
+      setScreen('playing');
+      engine.teleportToZone(zoneId);
+    });
   };
 
   const handleSignInGoogle = useCallback(async () => {
@@ -1184,6 +1346,11 @@ export default function App() {
 
   const handleCompleteIntro = useCallback(() => {
     setShowIntro(false);
+    const activeAudio = engineRef.current?.audio ?? menuAudioRef.current;
+    if (activeAudio && startGatePassedRef.current) {
+      activeAudio.setSettings(settingsRef.current.audio);
+      activeAudio.bootBackgroundMusic();
+    }
     if (!localProfileRef.current.authPrompted && !cloudUserRef.current) {
       setShowStartupAuth(true);
     }
@@ -1191,15 +1358,22 @@ export default function App() {
 
   const handleStartGatePassed = useCallback(() => {
     startGatePassedRef.current = true;
-    engineRef.current?.unlockAudioAfterStartGate();
-    engineRef.current?.audio.playCinematicIntro();
+    if (engineRef.current) {
+      engineRef.current.audio.init();
+      engineRef.current.audio.playCinematicIntro();
+      return;
+    }
+    if (!menuAudioRef.current) {
+      menuAudioRef.current = new AudioManager();
+    }
+    menuAudioRef.current.setSettings(settingsRef.current.audio);
+    menuAudioRef.current.init();
+    menuAudioRef.current.playCinematicIntro();
   }, []);
 
   const handleRequestIntroAudio = useCallback(() => {
-    startGatePassedRef.current = true;
-    engineRef.current?.unlockAudioAfterStartGate();
-    engineRef.current?.audio.playCinematicIntro();
-  }, []);
+    handleStartGatePassed();
+  }, [handleStartGatePassed]);
 
   const handleUpdateLocalProfile = useCallback(
     (
@@ -2369,15 +2543,28 @@ export default function App() {
 
   return (
     <div className="relative w-full h-full overflow-hidden bg-zinc-950">
-      {/* Isolated Three.js WebGL Mount */}
+      {/* Isolated Three.js WebGL Mount (only active when driving, paused, or in 3D Garage) */}
       <div
         ref={canvasMountRef}
         data-testid="game-canvas-container"
-        className="absolute inset-0 w-full h-full"
+        className={`absolute inset-0 w-full h-full ${
+          screen === 'title' && subModal !== 'garage' ? 'invisible pointer-events-none' : ''
+        }`}
       />
 
+      {/* Silky-smooth 60 FPS animated menu background — persists behind Title Menu, Settings, and all non-Garage menu modals */}
+      {!showIntro && !worldLoading.active && screen === 'title' && subModal !== 'garage' && (
+        <TitleAnimatedBackground
+          styleId={titleBg}
+          vehicleId={selectedVehicleId}
+          customization={customMap[selectedVehicleId]}
+          equippedAccessories={equippedAccessories}
+          active
+        />
+      )}
+
       {/* Title Screen */}
-      {screen === 'title' && subModal === 'none' && !showIntro && (
+      {screen === 'title' && subModal === 'none' && !showIntro && !worldLoading.active && (
         <TitleScreen
           currentVehicle={VEHICLES[selectedVehicleId]}
           currentMapId={selectedMapId}
@@ -2765,7 +2952,18 @@ export default function App() {
           />
         )}
 
-      {/* Cinematic "Created by MrQQuys" Intro Sequence */}
+      {/* World Loading Overlay shown when lazily initializing/warming up 3D engine */}
+      {worldLoading.active && (
+        <LoadingOverlay
+          title={worldLoading.title}
+          stageLabel={worldLoading.stageLabel}
+          progressPct={worldLoading.progressPct}
+          mapName={MAPS_META[selectedMapId].name}
+          vehicleName={VEHICLES[selectedVehicleId].name}
+        />
+      )}
+
+      {/* Cinematic Intro Sequence: Start Gate -> Hyperdrive (6s) -> FavStudio (6s) -> Full Supercar Video */}
       {showIntro && (
         <IntroOverlay
           onComplete={handleCompleteIntro}

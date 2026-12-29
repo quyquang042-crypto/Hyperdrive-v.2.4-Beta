@@ -364,68 +364,68 @@ function buildLowerBodyGeometry(style: VehicleStyleId): THREE.BufferGeometry {
   const shape = new THREE.Shape();
 
   if (style === 'luxury_gt') {
-    // Long muscular W16 GT nose & rounded grand rear deck
-    shape.moveTo(-2.42, 0.24);
-    shape.lineTo(-2.34, 0.50);
-    shape.lineTo(-1.05, 0.68);
-    shape.lineTo(0.88, 0.72);
-    shape.lineTo(2.32, 0.75);
-    shape.lineTo(2.34, 0.26);
-    shape.lineTo(-2.42, 0.24);
+    // Long muscular W16 GT sweeping nose & sculpted grand rear haunch
+    shape.moveTo(-2.42, 0.22);
+    shape.quadraticCurveTo(-2.44, 0.42, -2.26, 0.50);
+    shape.bezierCurveTo(-1.82, 0.64, -1.35, 0.69, -0.92, 0.70);
+    shape.quadraticCurveTo(0.10, 0.71, 0.92, 0.74);
+    shape.bezierCurveTo(1.52, 0.79, 2.08, 0.80, 2.34, 0.70);
+    shape.quadraticCurveTo(2.40, 0.48, 2.32, 0.26);
+    shape.lineTo(-2.42, 0.22);
   } else if (style === 'track_aero') {
-    // Low prototype ground-effect nose & tall rear deck
-    shape.moveTo(-2.44, 0.16);
-    shape.lineTo(-2.34, 0.34);
-    shape.lineTo(-1.25, 0.49);
-    shape.lineTo(0.75, 0.60);
-    shape.lineTo(2.30, 0.68);
-    shape.lineTo(2.34, 0.20);
-    shape.lineTo(-2.44, 0.16);
+    // Low ground-effect Le Mans prototype curve & tall aero deck
+    shape.moveTo(-2.46, 0.16);
+    shape.quadraticCurveTo(-2.42, 0.30, -2.18, 0.38);
+    shape.bezierCurveTo(-1.76, 0.48, -1.36, 0.52, -0.96, 0.54);
+    shape.quadraticCurveTo(0.12, 0.58, 0.88, 0.64);
+    shape.bezierCurveTo(1.48, 0.70, 2.06, 0.72, 2.32, 0.64);
+    shape.quadraticCurveTo(2.38, 0.42, 2.32, 0.20);
+    shape.lineTo(-2.46, 0.16);
   } else if (style === 'extreme_coupe') {
-    // Aggressive front-mid coupe hood with kicked-up tail
-    shape.moveTo(-2.36, 0.22);
-    shape.lineTo(-2.24, 0.48);
-    shape.lineTo(-1.04, 0.65);
-    shape.lineTo(0.68, 0.67);
-    shape.lineTo(2.26, 0.76);
-    shape.lineTo(2.28, 0.24);
-    shape.lineTo(-2.36, 0.22);
+    // Aggressive sculpted front-mid coupe hood with kicked-up rear haunch
+    shape.moveTo(-2.38, 0.20);
+    shape.quadraticCurveTo(-2.36, 0.42, -2.14, 0.49);
+    shape.bezierCurveTo(-1.72, 0.61, -1.28, 0.66, -0.88, 0.66);
+    shape.quadraticCurveTo(0.12, 0.67, 0.82, 0.71);
+    shape.bezierCurveTo(1.42, 0.76, 1.98, 0.79, 2.28, 0.69);
+    shape.quadraticCurveTo(2.34, 0.46, 2.28, 0.23);
+    shape.lineTo(-2.38, 0.20);
   } else if (style === 'electric_hyper') {
-    // Ultra-slick cab-forward tear-drop EV profile
-    shape.moveTo(-2.36, 0.19);
-    shape.lineTo(-2.20, 0.42);
-    shape.lineTo(-1.26, 0.59);
-    shape.lineTo(0.82, 0.65);
-    shape.lineTo(2.32, 0.63);
-    shape.lineTo(2.34, 0.22);
-    shape.lineTo(-2.36, 0.19);
+    // Ultra-slick cab-forward tear-drop EV silhouette
+    shape.moveTo(-2.38, 0.18);
+    shape.quadraticCurveTo(-2.34, 0.38, -2.06, 0.47);
+    shape.bezierCurveTo(-1.66, 0.58, -1.24, 0.63, -0.84, 0.64);
+    shape.quadraticCurveTo(0.16, 0.66, 0.96, 0.68);
+    shape.bezierCurveTo(1.60, 0.69, 2.12, 0.68, 2.34, 0.58);
+    shape.quadraticCurveTo(2.38, 0.40, 2.32, 0.21);
+    shape.lineTo(-2.38, 0.18);
   } else if (style === 'experimental_x') {
-    // Spear-nose Le Mans / fighter jet silhouette
-    shape.moveTo(-2.52, 0.16);
-    shape.lineTo(-2.35, 0.37);
-    shape.lineTo(-1.20, 0.51);
-    shape.lineTo(0.72, 0.63);
-    shape.lineTo(2.36, 0.66);
-    shape.lineTo(2.38, 0.22);
-    shape.lineTo(-2.52, 0.16);
+    // Spear-nose fighter-jet hypercar wedge
+    shape.moveTo(-2.54, 0.15);
+    shape.quadraticCurveTo(-2.46, 0.32, -2.18, 0.41);
+    shape.bezierCurveTo(-1.70, 0.50, -1.28, 0.55, -0.88, 0.57);
+    shape.quadraticCurveTo(0.12, 0.60, 0.92, 0.66);
+    shape.bezierCurveTo(1.58, 0.70, 2.12, 0.70, 2.38, 0.60);
+    shape.quadraticCurveTo(2.42, 0.40, 2.36, 0.20);
+    shape.lineTo(-2.54, 0.15);
   } else if (style === 'hyperdriver_x14') {
-    // Low-slung apex cyber-hypercar wedge silhouette
-    shape.moveTo(-2.56, 0.14);
-    shape.lineTo(-2.40, 0.34);
-    shape.lineTo(-1.30, 0.52);
-    shape.lineTo(0.74, 0.61);
-    shape.lineTo(2.40, 0.72);
-    shape.lineTo(2.44, 0.20);
-    shape.lineTo(-2.56, 0.14);
+    // Low-slung sculpted apex cyber-hypercar silhouette
+    shape.moveTo(-2.58, 0.14);
+    shape.quadraticCurveTo(-2.50, 0.31, -2.22, 0.39);
+    shape.bezierCurveTo(-1.74, 0.49, -1.28, 0.55, -0.88, 0.56);
+    shape.quadraticCurveTo(0.14, 0.59, 0.92, 0.65);
+    shape.bezierCurveTo(1.58, 0.72, 2.14, 0.74, 2.42, 0.64);
+    shape.quadraticCurveTo(2.48, 0.42, 2.42, 0.19);
+    shape.lineTo(-2.58, 0.14);
   } else {
-    // European V12 wedge hypercar
-    shape.moveTo(-2.34, 0.20);
-    shape.lineTo(-2.22, 0.43);
-    shape.lineTo(-1.16, 0.61);
-    shape.lineTo(0.72, 0.66);
-    shape.lineTo(2.26, 0.70);
-    shape.lineTo(2.30, 0.24);
-    shape.lineTo(-2.34, 0.20);
+    // Sleek European V12 sculpted hypercar profile
+    shape.moveTo(-2.36, 0.18);
+    shape.quadraticCurveTo(-2.34, 0.39, -2.10, 0.47);
+    shape.bezierCurveTo(-1.68, 0.58, -1.24, 0.63, -0.82, 0.65);
+    shape.quadraticCurveTo(0.12, 0.67, 0.90, 0.70);
+    shape.bezierCurveTo(1.52, 0.73, 2.04, 0.73, 2.28, 0.63);
+    shape.quadraticCurveTo(2.34, 0.43, 2.28, 0.23);
+    shape.lineTo(-2.36, 0.18);
   }
 
   const width =
@@ -435,14 +435,15 @@ function buildLowerBodyGeometry(style: VehicleStyleId): THREE.BufferGeometry {
         ? 1.88
         : style === 'luxury_gt'
           ? 1.86
-          : 1.80;
+          : 1.82;
   const geo = new THREE.ExtrudeGeometry(shape, {
     depth: width,
+    curveSegments: 6,
     bevelEnabled: true,
     bevelSegments: 2,
     steps: 1,
-    bevelSize: 0.05,
-    bevelThickness: 0.06,
+    bevelSize: 0.065,
+    bevelThickness: 0.075,
   });
   geo.rotateY(-Math.PI / 2);
   geo.translate(width / 2, 0, 0);
@@ -453,57 +454,53 @@ function buildLowerBodyGeometry(style: VehicleStyleId): THREE.BufferGeometry {
 function buildCabinCanopyGeometry(style: VehicleStyleId): THREE.BufferGeometry {
   const shape = new THREE.Shape();
   if (style === 'luxury_gt') {
-    shape.moveTo(-0.96, 0.62);
-    shape.lineTo(-0.28, 1.14);
-    shape.lineTo(0.78, 1.12);
-    shape.lineTo(1.82, 0.74);
-    shape.lineTo(1.82, 0.62);
-    shape.lineTo(-0.96, 0.62);
+    shape.moveTo(-0.98, 0.62);
+    shape.bezierCurveTo(-0.74, 0.90, -0.44, 1.13, 0.04, 1.15);
+    shape.bezierCurveTo(0.58, 1.16, 1.24, 0.98, 1.84, 0.73);
+    shape.lineTo(1.82, 0.61);
+    shape.lineTo(-0.98, 0.62);
   } else if (style === 'track_aero' || style === 'experimental_x') {
-    shape.moveTo(-1.18, 0.52);
-    shape.lineTo(-0.48, 0.99);
-    shape.lineTo(0.46, 0.98);
-    shape.lineTo(1.56, 0.64);
-    shape.lineTo(1.56, 0.52);
-    shape.lineTo(-1.18, 0.52);
+    shape.moveTo(-1.20, 0.51);
+    shape.bezierCurveTo(-0.92, 0.79, -0.58, 0.99, -0.08, 1.01);
+    shape.bezierCurveTo(0.46, 1.02, 1.08, 0.84, 1.58, 0.62);
+    shape.lineTo(1.56, 0.51);
+    shape.lineTo(-1.20, 0.51);
   } else if (style === 'electric_hyper') {
-    shape.moveTo(-1.22, 0.57);
-    shape.lineTo(-0.44, 1.07);
-    shape.lineTo(0.62, 1.05);
-    shape.lineTo(1.86, 0.65);
-    shape.lineTo(1.86, 0.57);
-    shape.lineTo(-1.22, 0.57);
+    shape.moveTo(-1.24, 0.56);
+    shape.bezierCurveTo(-0.94, 0.86, -0.56, 1.07, 0.02, 1.09);
+    shape.bezierCurveTo(0.62, 1.10, 1.28, 0.90, 1.88, 0.64);
+    shape.lineTo(1.86, 0.56);
+    shape.lineTo(-1.24, 0.56);
   } else if (style === 'hyperdriver_x14') {
-    shape.moveTo(-1.24, 0.51);
-    shape.lineTo(-0.46, 0.99);
-    shape.lineTo(0.48, 0.98);
-    shape.lineTo(1.70, 0.63);
-    shape.lineTo(1.70, 0.51);
-    shape.lineTo(-1.24, 0.51);
+    shape.moveTo(-1.26, 0.50);
+    shape.bezierCurveTo(-0.96, 0.78, -0.58, 0.99, -0.04, 1.01);
+    shape.bezierCurveTo(0.52, 1.02, 1.14, 0.85, 1.72, 0.62);
+    shape.lineTo(1.70, 0.50);
+    shape.lineTo(-1.26, 0.50);
   } else {
-    shape.moveTo(-1.10, 0.56);
-    shape.lineTo(-0.42, 1.05);
-    shape.lineTo(0.56, 1.04);
-    shape.lineTo(1.66, 0.68);
-    shape.lineTo(1.66, 0.56);
-    shape.lineTo(-1.10, 0.56);
+    shape.moveTo(-1.12, 0.55);
+    shape.bezierCurveTo(-0.84, 0.85, -0.52, 1.06, 0.02, 1.08);
+    shape.bezierCurveTo(0.56, 1.08, 1.18, 0.89, 1.68, 0.66);
+    shape.lineTo(1.66, 0.55);
+    shape.lineTo(-1.12, 0.55);
   }
 
   const cabinWidth =
     style === 'hyperdriver_x14'
-      ? 1.22
+      ? 1.24
       : style === 'experimental_x'
-        ? 1.16
+        ? 1.18
         : style === 'luxury_gt'
-          ? 1.34
-          : 1.26;
+          ? 1.36
+          : 1.28;
   const geo = new THREE.ExtrudeGeometry(shape, {
     depth: cabinWidth,
+    curveSegments: 6,
     bevelEnabled: true,
     bevelSegments: 2,
     steps: 1,
-    bevelSize: 0.04,
-    bevelThickness: 0.05,
+    bevelSize: 0.055,
+    bevelThickness: 0.065,
   });
   geo.rotateY(-Math.PI / 2);
   geo.translate(cabinWidth / 2, 0, 0);
@@ -511,19 +508,21 @@ function buildCabinCanopyGeometry(style: VehicleStyleId): THREE.BufferGeometry {
   return geo;
 }
 
-function buildWheelAssembly(
-  radius: number,
-  width: number,
-  rimStyle: RimStyle,
+interface WheelSharedMats {
+  tireMat: THREE.MeshStandardMaterial;
+  rimMat: THREE.MeshStandardMaterial;
+  discMat: THREE.MeshStandardMaterial;
+  caliperMat: THREE.MeshStandardMaterial;
+  wellMat: THREE.MeshStandardMaterial;
+}
+
+const _wheelDummy = new THREE.Object3D();
+
+function createWheelSharedMats(
   rimColor: string,
   caliperColor: string,
-  isLeft: boolean,
   disposables: { dispose: () => void }[],
-): { pivot: THREE.Group; spin: THREE.Group } {
-  const pivot = new THREE.Group();
-  const spin = new THREE.Group();
-  pivot.add(spin);
-
+): WheelSharedMats {
   const tireMat = new THREE.MeshStandardMaterial({
     color: 0x161618,
     roughness: 0.85,
@@ -544,7 +543,28 @@ function buildWheelAssembly(
     roughness: 0.28,
     metalness: 0.45,
   });
-  disposables.push(tireMat, rimMat, discMat, caliperMat);
+  const wellMat = new THREE.MeshStandardMaterial({
+    color: 0x0b0e14,
+    roughness: 0.72,
+    metalness: 0.35,
+  });
+  disposables.push(tireMat, rimMat, discMat, caliperMat, wellMat);
+  return { tireMat, rimMat, discMat, caliperMat, wellMat };
+}
+
+function buildWheelAssembly(
+  radius: number,
+  width: number,
+  rimStyle: RimStyle,
+  shared: WheelSharedMats,
+  isLeft: boolean,
+  disposables: { dispose: () => void }[],
+): { pivot: THREE.Group; spin: THREE.Group } {
+  const pivot = new THREE.Group();
+  const spin = new THREE.Group();
+  pivot.add(spin);
+
+  const { tireMat, rimMat, discMat, caliperMat, wellMat } = shared;
 
   const tireGeo = new THREE.CylinderGeometry(radius, radius, width, 24);
   tireGeo.rotateZ(Math.PI / 2);
@@ -559,67 +579,112 @@ function buildWheelAssembly(
   spin.add(sidewall);
   disposables.push(sidewallGeo);
 
-  const rimRadius = radius * 0.68;
-  const rimGeo = new THREE.CylinderGeometry(rimRadius, rimRadius, width + 0.012, 20);
-  rimGeo.rotateZ(Math.PI / 2);
-  const rim = new THREE.Mesh(rimGeo, rimMat);
-  spin.add(rim);
-  disposables.push(rimGeo);
+  const rimRadius = radius * 0.69;
+  const outerFaceSign = isLeft ? -1 : 1;
 
-  const lipGeo = new THREE.TorusGeometry(rimRadius * 0.96, 0.022, 8, 22);
+  // Dark inner backing well so spokes cleanly frame the glowing brake rotor & caliper (never a solid flat disc!)
+  const wellGeo = new THREE.CylinderGeometry(rimRadius * 0.98, rimRadius * 0.98, width * 0.86, 20);
+  wellGeo.rotateZ(Math.PI / 2);
+  const well = new THREE.Mesh(wellGeo, wellMat);
+  well.position.x = -outerFaceSign * width * 0.04;
+  spin.add(well);
+  disposables.push(wellGeo);
+
+  // Open-ended metallic rim barrel giving authentic deep-dish depth
+  const barrelGeo = new THREE.CylinderGeometry(rimRadius, rimRadius, width + 0.014, 22, 1, true);
+  barrelGeo.rotateZ(Math.PI / 2);
+  const barrel = new THREE.Mesh(barrelGeo, rimMat);
+  spin.add(barrel);
+  disposables.push(barrelGeo);
+
+  const lipGeo = new THREE.TorusGeometry(rimRadius * 0.97, 0.025, 8, 24);
   lipGeo.rotateY(Math.PI / 2);
   const lip = new THREE.Mesh(lipGeo, rimMat);
-  lip.position.x = isLeft ? -width * 0.49 : width * 0.49;
+  lip.position.x = outerFaceSign * width * 0.49;
   spin.add(lip);
   disposables.push(lipGeo);
 
+  // Sculpted Y-spoke / split-spoke / turbine alloy spokes batched into 1 InstancedMesh (saves up to 76 draw calls/car!)
   const spokeCount =
     rimStyle === 'aero_disc' ? 10 : rimStyle === 'turbine' ? 8 : rimStyle === 'deep_dish' ? 6 : 5;
-  const spokeGeo = new THREE.BoxGeometry(0.032, rimRadius * 1.88, 0.042);
+  const spokeGeo = new THREE.BoxGeometry(0.036, rimRadius * 0.88, 0.034);
   disposables.push(spokeGeo);
-  const faceX = isLeft ? -width * 0.48 : width * 0.48;
-
+  const faceX = outerFaceSign * width * 0.44;
+  const isSplitSpoke = rimStyle === 'aero_disc' || rimStyle === 'forged_y';
+  const totalSpokes = isSplitSpoke ? spokeCount * 2 : spokeCount;
+  const spokesMesh = new THREE.InstancedMesh(spokeGeo, rimMat, totalSpokes);
+  let spIdx = 0;
   for (let i = 0; i < spokeCount; i++) {
-    const spoke = new THREE.Mesh(spokeGeo, rimMat);
-    spoke.position.x = faceX;
-    spoke.rotation.x = (i / spokeCount) * Math.PI + (rimStyle === 'turbine' ? 0.25 : 0);
-    spin.add(spoke);
+    const baseAngle = (i / spokeCount) * Math.PI * 2 + (rimStyle === 'turbine' ? 0.28 : 0);
+    if (isSplitSpoke) {
+      for (const sgn of [-1, 1]) {
+        const a = baseAngle + sgn * 0.12;
+        _wheelDummy.position.set(faceX, Math.cos(a) * rimRadius * 0.5, Math.sin(a) * rimRadius * 0.5);
+        _wheelDummy.rotation.set(-(a + sgn * 0.16), 0, 0);
+        _wheelDummy.scale.set(1, 1, 1);
+        _wheelDummy.updateMatrix();
+        spokesMesh.setMatrixAt(spIdx++, _wheelDummy.matrix);
+      }
+    } else {
+      _wheelDummy.position.set(faceX, Math.cos(baseAngle) * rimRadius * 0.5, Math.sin(baseAngle) * rimRadius * 0.5);
+      _wheelDummy.rotation.set(-(baseAngle + (rimStyle === 'turbine' ? 0.3 : 0)), 0, 0);
+      _wheelDummy.scale.set(1, 1, 1);
+      _wheelDummy.updateMatrix();
+      spokesMesh.setMatrixAt(spIdx++, _wheelDummy.matrix);
+    }
   }
+  spokesMesh.instanceMatrix.needsUpdate = true;
+  spin.add(spokesMesh);
 
-  const hubGeo = new THREE.CylinderGeometry(0.082, 0.082, width + 0.048, 12);
+  const hubGeo = new THREE.CylinderGeometry(0.088, 0.092, width * 0.28, 14);
   hubGeo.rotateZ(Math.PI / 2);
-  const hub = new THREE.Mesh(hubGeo, caliperMat);
+  const hub = new THREE.Mesh(hubGeo, rimMat);
+  hub.position.x = outerFaceSign * width * 0.38;
   spin.add(hub);
   disposables.push(hubGeo);
 
-  const lugGeo = new THREE.CylinderGeometry(0.013, 0.013, 0.025, 6);
+  const capGeo = new THREE.CylinderGeometry(0.042, 0.042, 0.03, 12);
+  capGeo.rotateZ(Math.PI / 2);
+  const cap = new THREE.Mesh(capGeo, caliperMat);
+  cap.position.x = outerFaceSign * width * 0.51;
+  spin.add(cap);
+  disposables.push(capGeo);
+
+  // 5 lug nuts batched into 1 InstancedMesh (saves 16 draw calls/car!)
+  const lugGeo = new THREE.CylinderGeometry(0.012, 0.012, 0.024, 6);
   lugGeo.rotateZ(Math.PI / 2);
   disposables.push(lugGeo);
-  const lugFaceX = isLeft ? -width * 0.51 : width * 0.51;
+  const lugFaceX = outerFaceSign * width * 0.5;
+  const lugsMesh = new THREE.InstancedMesh(lugGeo, discMat, 5);
   for (let l = 0; l < 5; l++) {
     const a = (l / 5) * Math.PI * 2;
-    const lug = new THREE.Mesh(lugGeo, discMat);
-    lug.position.set(lugFaceX, Math.cos(a) * 0.11, Math.sin(a) * 0.11);
-    spin.add(lug);
+    _wheelDummy.position.set(lugFaceX, Math.cos(a) * 0.068, Math.sin(a) * 0.068);
+    _wheelDummy.rotation.set(0, 0, 0);
+    _wheelDummy.scale.set(1, 1, 1);
+    _wheelDummy.updateMatrix();
+    lugsMesh.setMatrixAt(l, _wheelDummy.matrix);
   }
+  lugsMesh.instanceMatrix.needsUpdate = true;
+  spin.add(lugsMesh);
 
-  const discGeo = new THREE.CylinderGeometry(radius * 0.58, radius * 0.58, 0.034, 20);
+  // Visible cross-drilled carbon-steel brake rotor + painted performance caliper sitting right behind spokes
+  const discGeo = new THREE.CylinderGeometry(radius * 0.54, radius * 0.54, 0.032, 22);
   discGeo.rotateZ(Math.PI / 2);
   const disc = new THREE.Mesh(discGeo, discMat);
-  disc.position.x = isLeft ? width * 0.15 : -width * 0.15;
+  disc.position.x = outerFaceSign * width * 0.24;
   spin.add(disc);
   disposables.push(discGeo);
 
-  const slotRingGeo = new THREE.TorusGeometry(radius * 0.46, 0.014, 6, 18);
+  const slotRingGeo = new THREE.TorusGeometry(radius * 0.42, 0.012, 6, 20);
   slotRingGeo.rotateY(Math.PI / 2);
   const slotRing = new THREE.Mesh(slotRingGeo, tireMat);
-  slotRing.position.x = isLeft ? width * 0.11 : -width * 0.11;
+  slotRing.position.x = outerFaceSign * width * 0.26;
   spin.add(slotRing);
   disposables.push(slotRingGeo);
 
-  const calGeo = new THREE.BoxGeometry(0.12, 0.24, 0.15);
+  const calGeo = new THREE.BoxGeometry(0.095, 0.22, 0.14);
   const caliper = new THREE.Mesh(calGeo, caliperMat);
-  caliper.position.set(isLeft ? width * 0.14 : -width * 0.14, 0.09, 0.13);
+  caliper.position.set(outerFaceSign * width * 0.26, 0.06, 0.15);
   pivot.add(caliper);
   disposables.push(calGeo);
 
@@ -668,16 +733,44 @@ function buildSpoiler(
   // Active wing blade & endplates pivot around their own hinge (0, wingY, 2.18) so braking airbrake lifts cleanly!
   const wingPivot = new THREE.Group();
   wingPivot.position.set(0, wingY, 2.18);
-  const wingGeo = new THREE.BoxGeometry(wingWidth, 0.055, 0.34);
+  // Sculpted cambered airfoil wing blade instead of a flat slab
+  const wingShape = new THREE.Shape();
+  wingShape.moveTo(-0.18, 0.0);
+  wingShape.quadraticCurveTo(0.0, 0.048, 0.18, -0.028);
+  wingShape.quadraticCurveTo(0.0, -0.008, -0.18, 0.0);
+  const wingGeo = new THREE.ExtrudeGeometry(wingShape, {
+    depth: wingWidth,
+    curveSegments: 6,
+    bevelEnabled: true,
+    bevelSegments: 2,
+    bevelSize: 0.008,
+    bevelThickness: 0.008,
+  });
+  wingGeo.rotateY(-Math.PI / 2);
+  wingGeo.translate(wingWidth / 2, 0, 0);
+  wingGeo.computeVertexNormals();
   const wing = new THREE.Mesh(wingGeo, accentMat);
-  wing.rotation.x = -0.14;
+  wing.rotation.x = -0.12;
   wingPivot.add(wing);
 
-  const plateGeo = new THREE.BoxGeometry(0.04, 0.24, 0.38);
+  const plateShape = new THREE.Shape();
+  plateShape.moveTo(-0.18, -0.12);
+  plateShape.lineTo(0.20, -0.08);
+  plateShape.lineTo(0.24, 0.10);
+  plateShape.quadraticCurveTo(0.0, 0.14, -0.20, 0.06);
+  plateShape.closePath();
+  const plateGeo = new THREE.ExtrudeGeometry(plateShape, {
+    depth: 0.026,
+    bevelEnabled: true,
+    bevelSegments: 1,
+    bevelSize: 0.006,
+    bevelThickness: 0.006,
+  });
+  plateGeo.rotateY(-Math.PI / 2);
   const leftPlate = new THREE.Mesh(plateGeo, bodyMat);
-  leftPlate.position.set(-wingWidth / 2, -0.02, 0);
+  leftPlate.position.set(-wingWidth / 2 + 0.013, -0.01, 0);
   const rightPlate = new THREE.Mesh(plateGeo, bodyMat);
-  rightPlate.position.set(wingWidth / 2, -0.02, 0);
+  rightPlate.position.set(wingWidth / 2 + 0.013, -0.01, 0);
   wingPivot.add(leftPlate, rightPlate);
 
   chassisGroup.add(wingPivot);
@@ -1583,26 +1676,53 @@ export function buildHypercarModel(
     paddleGeo,
   );
 
-  // 6. Aerodynamic Side Mirrors + Reflective Inner Mirror Glass
-  const mirrorGeo = new THREE.BoxGeometry(0.15, 0.048, 0.10);
-  const sideGlassGeo = new THREE.PlaneGeometry(0.13, 0.036);
-  const stalkGeo = new THREE.BoxGeometry(0.14, 0.020, 0.032);
+  // 6. Sculpted Teardrop Aerodynamic Side Mirrors + Flush Door Handles + Front Intake Grille
+  const mirrorGeo = new THREE.SphereGeometry(0.075, 10, 8);
+  mirrorGeo.scale(1.18, 0.56, 0.92);
+  const sideGlassGeo = new THREE.PlaneGeometry(0.115, 0.036);
+  const stalkGeo = new THREE.BoxGeometry(0.13, 0.018, 0.036);
   const mirrorL = new THREE.Mesh(mirrorGeo, carbonMat);
-  mirrorL.position.set(-1.01, 0.78, -0.64);
+  mirrorL.position.set(-1.02, 0.78, -0.64);
+  mirrorL.rotation.y = 0.22;
   const mirrorGlassL = new THREE.Mesh(sideGlassGeo, mirrorGlassMat);
-  mirrorGlassL.position.set(-1.01, 0.78, -0.588);
+  mirrorGlassL.position.set(-1.02, 0.78, -0.575);
   const stalkL = new THREE.Mesh(stalkGeo, cockpitTrimMat);
   stalkL.position.set(-0.90, 0.74, -0.64);
-  stalkL.rotation.z = -0.32;
+  stalkL.rotation.z = -0.34;
   const mirrorR = new THREE.Mesh(mirrorGeo, carbonMat);
-  mirrorR.position.set(1.01, 0.78, -0.64);
+  mirrorR.position.set(1.02, 0.78, -0.64);
+  mirrorR.rotation.y = -0.22;
   const mirrorGlassR = new THREE.Mesh(sideGlassGeo, mirrorGlassMat);
-  mirrorGlassR.position.set(1.01, 0.78, -0.588);
+  mirrorGlassR.position.set(1.02, 0.78, -0.575);
   const stalkR = new THREE.Mesh(stalkGeo, cockpitTrimMat);
   stalkR.position.set(0.90, 0.74, -0.64);
-  stalkR.rotation.z = 0.32;
-  chassisGroup.add(mirrorL, mirrorGlassL, stalkL, mirrorR, mirrorGlassR, stalkR);
-  disposables.push(mirrorGeo, sideGlassGeo, stalkGeo);
+  stalkR.rotation.z = 0.34;
+
+  // Flush sculpted door handles & metallic front intake louver slats
+  const handleGeo = new THREE.BoxGeometry(0.025, 0.028, 0.22);
+  const handleL = new THREE.Mesh(handleGeo, carbonMat);
+  handleL.position.set(-0.96, 0.61, 0.14);
+  const handleR = new THREE.Mesh(handleGeo, carbonMat);
+  handleR.position.set(0.96, 0.61, 0.14);
+  const frontSlatGeo = new THREE.BoxGeometry(1.12, 0.016, 0.08);
+  const frontSlat1 = new THREE.Mesh(frontSlatGeo, exhaustMat);
+  frontSlat1.position.set(0, 0.32, -2.36);
+  const frontSlat2 = new THREE.Mesh(frontSlatGeo, exhaustMat);
+  frontSlat2.position.set(0, 0.26, -2.36);
+
+  chassisGroup.add(
+    mirrorL,
+    mirrorGlassL,
+    stalkL,
+    mirrorR,
+    mirrorGlassR,
+    stalkR,
+    handleL,
+    handleR,
+    frontSlat1,
+    frontSlat2,
+  );
+  disposables.push(mirrorGeo, sideGlassGeo, stalkGeo, handleGeo, frontSlatGeo);
 
   // 7. LED Headlights + Full-Width Rear Taillight Bar + F1 Rain Light
   if (spec.id === 'hyperdriver_x14') {
@@ -1641,40 +1761,47 @@ export function buildHypercarModel(
     chassisGroup.add(frontBlade, rearBlade);
     disposables.push(bladeGeo);
   } else {
-    const hlGeo = new THREE.BoxGeometry(0.38, 0.06, 0.16);
-    const drlGeo = new THREE.BoxGeometry(0.28, 0.024, 0.06);
-    const hlPodGeo = new THREE.BoxGeometry(0.42, 0.09, 0.14);
-    const hlPodL = new THREE.Mesh(hlPodGeo, carbonMat);
-    hlPodL.position.set(-0.68, 0.45, -2.29);
-    hlPodL.rotation.y = 0.22;
-    const hlPodR = new THREE.Mesh(hlPodGeo, carbonMat);
-    hlPodR.position.set(0.68, 0.45, -2.29);
-    hlPodR.rotation.y = -0.22;
-    const hlL = new THREE.Mesh(hlGeo, headlightMat);
-    hlL.position.set(-0.68, 0.45, -2.32);
-    hlL.rotation.y = 0.22;
+    const hlPodGeo = new THREE.BoxGeometry(0.46, 0.095, 0.16);
+    const drlGeo = new THREE.BoxGeometry(0.36, 0.018, 0.06);
+    const projGeo = new THREE.CylinderGeometry(0.032, 0.032, 0.05, 10);
+    projGeo.rotateX(Math.PI / 2);
+    const hlPodL = new THREE.Mesh(hlPodGeo, cockpitTrimMat);
+    hlPodL.position.set(-0.68, 0.44, -2.29);
+    hlPodL.rotation.y = 0.24;
+    const hlPodR = new THREE.Mesh(hlPodGeo, cockpitTrimMat);
+    hlPodR.position.set(0.68, 0.44, -2.29);
+    hlPodR.rotation.y = -0.24;
+    const projL1 = new THREE.Mesh(projGeo, headlightMat);
+    projL1.position.set(-0.74, 0.445, -2.35);
+    const projL2 = new THREE.Mesh(projGeo, headlightMat);
+    projL2.position.set(-0.62, 0.445, -2.375);
+    const projR1 = new THREE.Mesh(projGeo, headlightMat);
+    projR1.position.set(0.74, 0.445, -2.35);
+    const projR2 = new THREE.Mesh(projGeo, headlightMat);
+    projR2.position.set(0.62, 0.445, -2.375);
     const drlL = new THREE.Mesh(drlGeo, headlightMat);
-    drlL.position.set(-0.74, 0.38, -2.31);
-    drlL.rotation.y = 0.28;
-    const hlR = new THREE.Mesh(hlGeo, headlightMat);
-    hlR.position.set(0.68, 0.45, -2.32);
-    hlR.rotation.y = -0.22;
+    drlL.position.set(-0.70, 0.395, -2.345);
+    drlL.rotation.set(0, 0.26, 0.08);
     const drlR = new THREE.Mesh(drlGeo, headlightMat);
-    drlR.position.set(0.74, 0.38, -2.31);
-    drlR.rotation.y = -0.28;
-    chassisGroup.add(hlPodL, hlPodR, hlL, drlL, hlR, drlR);
-    disposables.push(hlPodGeo, hlGeo, drlGeo);
+    drlR.position.set(0.70, 0.395, -2.345);
+    drlR.rotation.set(0, -0.26, -0.08);
+    chassisGroup.add(hlPodL, hlPodR, projL1, projL2, projR1, projR2, drlL, drlR);
+    disposables.push(hlPodGeo, projGeo, drlGeo);
 
-    const tlBarGeo = new THREE.BoxGeometry(1.76, 0.055, 0.08);
+    // Recessed dark taillight bezel with sleek full-width LED blade + twin signature wings
+    const tlHousingGeo = new THREE.BoxGeometry(1.86, 0.12, 0.09);
+    const tlHousing = new THREE.Mesh(tlHousingGeo, cockpitTrimMat);
+    tlHousing.position.set(0, 0.585, 2.34);
+    const tlBarGeo = new THREE.BoxGeometry(1.78, 0.032, 0.07);
     const tlBar = new THREE.Mesh(tlBarGeo, brakeLightMat);
-    tlBar.position.set(0, 0.59, 2.36);
-    const tlPodGeo = new THREE.BoxGeometry(0.42, 0.10, 0.09);
+    tlBar.position.set(0, 0.59, 2.37);
+    const tlPodGeo = new THREE.BoxGeometry(0.42, 0.075, 0.07);
     const tlL = new THREE.Mesh(tlPodGeo, brakeLightMat);
-    tlL.position.set(-0.66, 0.59, 2.36);
+    tlL.position.set(-0.68, 0.59, 2.37);
     const tlR = new THREE.Mesh(tlPodGeo, brakeLightMat);
-    tlR.position.set(0.66, 0.59, 2.36);
-    chassisGroup.add(tlBar, tlL, tlR);
-    disposables.push(tlBarGeo, tlPodGeo);
+    tlR.position.set(0.68, 0.59, 2.37);
+    chassisGroup.add(tlHousing, tlBar, tlL, tlR);
+    disposables.push(tlHousingGeo, tlBarGeo, tlPodGeo);
   }
 
   const rainLightGeo = new THREE.BoxGeometry(0.11, 0.09, 0.05);
@@ -1755,10 +1882,11 @@ export function buildHypercarModel(
   const halfBase = spec.wheelBase * 0.5;
   const wR = spec.wheelRadius;
   const effectiveCaliper = equippedAccessories.includes('ceramic_brakes') ? '#f59e0b' : custom.caliperColor;
-  const fl = buildWheelAssembly(wR, 0.30, custom.rimStyle, custom.rimColor, effectiveCaliper, true, disposables);
-  const fr = buildWheelAssembly(wR, 0.30, custom.rimStyle, custom.rimColor, effectiveCaliper, false, disposables);
-  const rl = buildWheelAssembly(wR, 0.34, custom.rimStyle, custom.rimColor, effectiveCaliper, true, disposables);
-  const rr = buildWheelAssembly(wR, 0.34, custom.rimStyle, custom.rimColor, effectiveCaliper, false, disposables);
+  const sharedWheelMats = createWheelSharedMats(custom.rimColor, effectiveCaliper, disposables);
+  const fl = buildWheelAssembly(wR, 0.30, custom.rimStyle, sharedWheelMats, true, disposables);
+  const fr = buildWheelAssembly(wR, 0.30, custom.rimStyle, sharedWheelMats, false, disposables);
+  const rl = buildWheelAssembly(wR, 0.34, custom.rimStyle, sharedWheelMats, true, disposables);
+  const rr = buildWheelAssembly(wR, 0.34, custom.rimStyle, sharedWheelMats, false, disposables);
 
   const camberRad = Math.max(-0.12, Math.min(0, ((custom.camberDeg ?? 0) * Math.PI) / 180));
   fl.pivot.rotation.z = -camberRad;

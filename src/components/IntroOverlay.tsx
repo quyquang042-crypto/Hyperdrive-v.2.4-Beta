@@ -11,9 +11,9 @@ const GAME_AVATAR_SRC = '/assets/aistudio/intro_avatar.jpg';
 const SUPERCAR_VIDEO_SRC = '/assets/aistudio/YouCut_20261226_230410789_ed54b183.mp4';
 const FAVSTUDIO_SRC = '/assets/aistudio/intro_favstudio.jpg';
 const INTRO_PART_MS = 6000;
-const SUPERCAR_VIDEO_MAX_MS = 6500;
+const SUPERCAR_VIDEO_FALLBACK_MS = 15000;
 
-type IntroPhase = 'start_gate' | 'hyperdrive' | 'supercar_video' | 'favstudio' | 'done';
+type IntroPhase = 'start_gate' | 'hyperdrive' | 'favstudio' | 'supercar_video' | 'done';
 
 export const IntroOverlay: React.FC<IntroOverlayProps> = ({
   onComplete,
@@ -22,6 +22,7 @@ export const IntroOverlay: React.FC<IntroOverlayProps> = ({
 }) => {
   const [phase, setPhase] = useState<IntroPhase>('start_gate');
   const [fadingOut, setFadingOut] = useState(false);
+  const [videoDurationMs, setVideoDurationMs] = useState<number>(8400);
   const completedRef = useRef(false);
   const phaseTimerRef = useRef<number | null>(null);
   const exitTimerRef = useRef<number | null>(null);
@@ -63,22 +64,21 @@ export const IntroOverlay: React.FC<IntroOverlayProps> = ({
     }, 320);
   };
 
-  const advanceToFavStudio = () => {
-    clearPhaseTimer();
-    if (videoRef.current) {
-      try {
-        videoRef.current.pause();
-      } catch {
-        // ignore video pause errors
-      }
-    }
-    setPhase((prev) => (prev === 'supercar_video' ? 'favstudio' : prev));
-  };
-
   const handleStartClick = () => {
     onUnlockAudio?.();
     onStartGatePassed?.();
     setPhase('hyperdrive');
+  };
+
+  const scheduleVideoSafetyTimeout = (durationSec?: number) => {
+    clearPhaseTimer();
+    const ms =
+      typeof durationSec === 'number' && Number.isFinite(durationSec) && durationSec > 1
+        ? Math.ceil(durationSec * 1000) + 2500
+        : SUPERCAR_VIDEO_FALLBACK_MS;
+    phaseTimerRef.current = window.setTimeout(() => {
+      finishIntro();
+    }, ms);
   };
 
   // Clear exit timer ONLY on unmount so setting phase='done' never cancels onComplete()
@@ -93,6 +93,10 @@ export const IntroOverlay: React.FC<IntroOverlayProps> = ({
     clearPhaseTimer();
     if (phase === 'hyperdrive') {
       phaseTimerRef.current = window.setTimeout(() => {
+        setPhase('favstudio');
+      }, INTRO_PART_MS);
+    } else if (phase === 'favstudio') {
+      phaseTimerRef.current = window.setTimeout(() => {
         setPhase('supercar_video');
       }, INTRO_PART_MS);
     } else if (phase === 'supercar_video') {
@@ -105,19 +109,14 @@ export const IntroOverlay: React.FC<IntroOverlayProps> = ({
           p.catch(() => {
             vid.muted = true;
             void vid.play().catch(() => {
-              advanceToFavStudio();
+              finishIntro();
             });
           });
         }
+        scheduleVideoSafetyTimeout(vid.duration);
+      } else {
+        scheduleVideoSafetyTimeout();
       }
-      // Cap video phase around 6.5s (or end earlier on onEnded/onError) so it never hangs
-      phaseTimerRef.current = window.setTimeout(() => {
-        advanceToFavStudio();
-      }, SUPERCAR_VIDEO_MAX_MS);
-    } else if (phase === 'favstudio') {
-      phaseTimerRef.current = window.setTimeout(() => {
-        finishIntro();
-      }, INTRO_PART_MS);
     }
     return clearPhaseTimer;
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -252,7 +251,7 @@ export const IntroOverlay: React.FC<IntroOverlayProps> = ({
               By: QQuysDev
             </div>
             <div className="mt-1 text-[10px] font-mono-tabular tracking-[0.22em] text-cyan-300/70 uppercase">
-              Beyond Limits · V2.4.5 Beta
+              Beyond Limits · v2.4.6 Beta
             </div>
           </div>
 
@@ -265,37 +264,15 @@ export const IntroOverlay: React.FC<IntroOverlayProps> = ({
         </div>
       )}
 
-      {phase === 'supercar_video' && (
-        <div
-          key="phase-supercar-video"
-          data-testid="intro-phase-supercar-video"
-          className="relative w-full h-full flex items-center justify-center bg-black overflow-hidden"
-        >
-          <video
-            ref={videoRef}
-            src={SUPERCAR_VIDEO_SRC}
-            autoPlay
-            playsInline
-            preload="auto"
-            onEnded={advanceToFavStudio}
-            onError={advanceToFavStudio}
-            className="w-full h-full object-contain sm:object-cover bg-black"
-          />
-          <div className="absolute bottom-6 w-44 sm:w-56 h-0.5 bg-zinc-800/80 rounded-full overflow-hidden pointer-events-none">
-            <div
-              className="h-full bg-gradient-to-r from-cyan-400 via-amber-300 to-cyan-400 origin-left"
-              style={{ animation: `hdProgress6s ${SUPERCAR_VIDEO_MAX_MS}ms linear forwards` }}
-            />
-          </div>
-        </div>
-      )}
-
       {phase === 'favstudio' && (
         <div
           key="phase-favstudio"
           data-testid="intro-phase-favstudio"
           className="relative w-full h-full flex flex-col items-center justify-center px-6 bg-black"
         >
+          {/* Preload supercar video quietly during FavStudio so it starts instantaneously */}
+          <link rel="preload" as="video" href={SUPERCAR_VIDEO_SRC} type="video/mp4" />
+
           <div
             className="absolute inset-0 pointer-events-none opacity-35"
             style={{
@@ -325,6 +302,38 @@ export const IntroOverlay: React.FC<IntroOverlayProps> = ({
             <div
               className="h-full bg-gradient-to-r from-sky-500 via-cyan-200 to-sky-500 origin-left"
               style={{ animation: 'hdProgress6s 6s linear forwards' }}
+            />
+          </div>
+        </div>
+      )}
+
+      {phase === 'supercar_video' && (
+        <div
+          key="phase-supercar-video"
+          data-testid="intro-phase-supercar-video"
+          className="relative w-full h-full flex items-center justify-center bg-black overflow-hidden"
+        >
+          <video
+            ref={videoRef}
+            src={SUPERCAR_VIDEO_SRC}
+            autoPlay
+            playsInline
+            preload="auto"
+            onLoadedMetadata={(e) => {
+              const dur = e.currentTarget.duration;
+              if (Number.isFinite(dur) && dur > 1) {
+                setVideoDurationMs(Math.ceil(dur * 1000));
+                scheduleVideoSafetyTimeout(dur);
+              }
+            }}
+            onEnded={finishIntro}
+            onError={finishIntro}
+            className="w-full h-full object-contain sm:object-cover bg-black"
+          />
+          <div className="absolute bottom-6 w-44 sm:w-56 h-0.5 bg-zinc-800/80 rounded-full overflow-hidden pointer-events-none">
+            <div
+              className="h-full bg-gradient-to-r from-cyan-400 via-amber-300 to-cyan-400 origin-left"
+              style={{ animation: `hdProgress6s ${videoDurationMs}ms linear forwards` }}
             />
           </div>
         </div>

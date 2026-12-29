@@ -104,13 +104,13 @@ test('AdminS < AdminSS < AdminSSS permission hierarchy works', () => {
   assert.equal(hasAdminPermission('AdminSSS', 'AdminSS'), true);
 });
 
-test('Default music is Hypersong and Beyond Limits MP3 is selectable', () => {
-  assert.equal(DEFAULT_SETTINGS.audio.musicStyle, 'hypersong');
+test('Default music is Beyond Limits and Hypersong M4A is selectable', () => {
+  assert.equal(DEFAULT_SETTINGS.audio.musicStyle, 'beyond_limits');
   assert.equal(BEYOND_LIMITS_BGM_URL, '/assets/aistudio/Beyond_Limits_0cd5988d.mp3');
   assert.equal(HYPERSONG_BGM_URL, '/assets/aistudio/T_c____C_c_H_n_08363e27.m4a');
-  const beyondTrack = MUSIC_TRACKS.find((t) => t.id === 'beyond_limits');
-  assert.ok(beyondTrack);
-  assert.equal(beyondTrack.url, BEYOND_LIMITS_BGM_URL);
+  const hyperTrack = MUSIC_TRACKS.find((t) => t.id === 'hypersong');
+  assert.ok(hyperTrack);
+  assert.equal(hyperTrack.url, HYPERSONG_BGM_URL);
 });
 
 test('Light Speed supports Momentum and Constant Speed modes', () => {

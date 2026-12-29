@@ -439,10 +439,10 @@ function setEulerTransformMatrix(
 }
 
 const CITY_BUILDING_PALETTE = [
-  0xffffff, 0xcbd5e1, 0xbae6fd, 0xfef3c7, 0x94a3b8, 0xe2e8f0,
+  0xdbeafe, 0x94a3b8, 0xcbd5e1, 0xbae6fd, 0xe2e8f0, 0x7dd3fc, 0xa5b4fc, 0xfef3c7,
 ];
-const RESIDENTIAL_PALETTE = [0xd6d3d1, 0xe7e5e4, 0xfef3c7, 0xcbd5e1, 0xa8a29e];
-const BILLBOARD_PALETTE = [0x0ea5e9, 0xf59e0b, 0x10b981, 0xec4899, 0x6366f1];
+const RESIDENTIAL_PALETTE = [0xd6d3d1, 0xe2e8f0, 0xfef3c7, 0xcbd5e1, 0x94a3b8];
+const BILLBOARD_PALETTE = [0x22d3ee, 0xf59e0b, 0x38bdf8, 0xf43f5e, 0xa78bfa];
 
 function createAsphaltTexture(): THREE.CanvasTexture {
   const c = document.createElement('canvas');
@@ -516,21 +516,73 @@ function createRunwayTexture(): THREE.CanvasTexture {
 
 function createSkyscraperTexture(): THREE.CanvasTexture {
   const c = document.createElement('canvas');
-  c.width = 128;
-  c.height = 256;
+  c.width = 256;
+  c.height = 512;
   const ctx = c.getContext('2d')!;
-  ctx.fillStyle = '#18181b';
-  ctx.fillRect(0, 0, 128, 256);
-  for (let y = 6; y < 250; y += 11) {
-    for (let x = 6; x < 122; x += 13) {
-      const lit = Math.random() > 0.34;
-      ctx.fillStyle = lit
-        ? Math.random() > 0.65
-          ? '#fef08a'
-          : '#38bdf8'
-        : '#27272a';
-      ctx.fillRect(x, y, 8, 6);
+  // Graduated anodized steel & glass curtain-wall base (brighter skyward reflection)
+  const bg = ctx.createLinearGradient(0, 0, 0, 512);
+  bg.addColorStop(0, '#334155');
+  bg.addColorStop(0.35, '#1e293b');
+  bg.addColorStop(0.75, '#141b28');
+  bg.addColorStop(1, '#0b1019');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, 256, 512);
+
+  // Subtle diagonal glass sky-reflection sheen
+  const sheen = ctx.createLinearGradient(0, 0, 256, 360);
+  sheen.addColorStop(0, 'rgba(186,230,253,0.16)');
+  sheen.addColorStop(0.35, 'rgba(56,189,248,0.06)');
+  sheen.addColorStop(0.65, 'rgba(255,255,255,0.0)');
+  sheen.addColorStop(1, 'rgba(148,163,184,0.10)');
+  ctx.fillStyle = sheen;
+  ctx.fillRect(0, 0, 256, 512);
+
+  // Recessed floor bands with selective realistic lit office clusters
+  for (let row = 0; row < 32; row++) {
+    const y = row * 16;
+    const isMechFloor = row % 10 === 9;
+    const isCrownBand = row === 0;
+    // Spandrel structural floor plate
+    ctx.fillStyle = isMechFloor ? '#0f172a' : '#263244';
+    ctx.fillRect(0, y, 256, isMechFloor ? 16 : 4);
+    if (isMechFloor) {
+      // Vent louver slits on mechanical sky-lobby floor
+      ctx.fillStyle = '#334155';
+      for (let vx = 4; vx < 252; vx += 8) {
+        ctx.fillRect(vx, y + 4, 4, 8);
+      }
+      continue;
     }
+    if (isCrownBand) {
+      ctx.fillStyle = '#38bdf8';
+      ctx.fillRect(0, y + 5, 256, 4);
+      continue;
+    }
+    const floorSeed = Math.sin(row * 19.37) * 43758.5453;
+    const floorActive = floorSeed - Math.floor(floorSeed);
+    for (let col = 0; col < 16; col++) {
+      const x = col * 16;
+      const cellS = Math.sin(row * 31.7 + col * 11.3) * 43758.5453;
+      const r = cellS - Math.floor(cellS);
+      if (r < 0.24 + floorActive * 0.28) {
+        ctx.fillStyle =
+          r < 0.08
+            ? '#fef08a'
+            : r < 0.22
+              ? '#bae6fd'
+              : r < 0.34
+                ? '#7dd3fc'
+                : '#e2e8f0';
+      } else {
+        ctx.fillStyle = r > 0.72 ? '#1e3a5f' : '#0f172a';
+      }
+      ctx.fillRect(x + 2, y + 5, 12, 9);
+    }
+  }
+  // Crisp vertical structural mullions
+  ctx.fillStyle = 'rgba(15,23,42,0.72)';
+  for (let x = 0; x < 256; x += 32) {
+    ctx.fillRect(x, 0, 3, 512);
   }
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -541,23 +593,35 @@ function createSkyscraperTexture(): THREE.CanvasTexture {
 
 function createResidentialTexture(): THREE.CanvasTexture {
   const c = document.createElement('canvas');
-  c.width = 128;
-  c.height = 128;
+  c.width = 256;
+  c.height = 256;
   const ctx = c.getContext('2d')!;
-  ctx.fillStyle = '#e7e5e4';
-  ctx.fillRect(0, 0, 128, 128);
-  // Subtle concrete horizontal courses
-  ctx.fillStyle = '#d6d3d1';
-  for (let y = 0; y < 128; y += 16) {
-    ctx.fillRect(0, y, 128, 2);
+  const bg = ctx.createLinearGradient(0, 0, 0, 256);
+  bg.addColorStop(0, '#e2e8f0');
+  bg.addColorStop(1, '#cbd5e1');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, 256, 256);
+  // Concrete slab ledges & vertical architectural pilasters
+  ctx.fillStyle = '#94a3b8';
+  for (let y = 0; y < 256; y += 32) {
+    ctx.fillRect(0, y, 256, 4);
   }
-  // Lit residential apartments & recessed balcony shadows
-  for (let y = 6; y < 122; y += 16) {
-    for (let x = 6; x < 122; x += 20) {
-      ctx.fillStyle = '#57534e';
-      ctx.fillRect(x - 1, y + 7, 14, 3);
-      ctx.fillStyle = Math.random() > 0.38 ? '#fde68a' : '#334155';
-      ctx.fillRect(x, y, 12, 7);
+  ctx.fillStyle = '#b6c0cc';
+  for (let x = 0; x < 256; x += 64) {
+    ctx.fillRect(x, 0, 5, 256);
+  }
+  // Recessed luxury balcony glazing with warm interior glows
+  for (let row = 0; row < 8; row++) {
+    const y = row * 32 + 7;
+    for (let col = 0; col < 8; col++) {
+      const x = col * 32 + 6;
+      const s = Math.sin(row * 17.3 + col * 23.1) * 43758.5453;
+      const r = s - Math.floor(s);
+      ctx.fillStyle = r > 0.44 ? '#fde68a' : r > 0.22 ? '#334155' : '#1e293b';
+      ctx.fillRect(x, y, 20, 17);
+      // Balcony glass railing shadow strip
+      ctx.fillStyle = 'rgba(15,23,42,0.55)';
+      ctx.fillRect(x - 1, y + 18, 22, 4);
     }
   }
   const tex = new THREE.CanvasTexture(c);
@@ -569,19 +633,26 @@ function createResidentialTexture(): THREE.CanvasTexture {
 
 function createCommercialTexture(): THREE.CanvasTexture {
   const c = document.createElement('canvas');
-  c.width = 128;
-  c.height = 128;
+  c.width = 256;
+  c.height = 256;
   const ctx = c.getContext('2d')!;
-  ctx.fillStyle = '#1e293b';
-  ctx.fillRect(0, 0, 128, 128);
-  for (let y = 4; y < 124; y += 14) {
-    ctx.fillStyle = '#334155';
-    ctx.fillRect(0, y - 2, 128, 2);
-    for (let x = 4; x < 124; x += 16) {
-      const glassTone = Math.random();
+  const bg = ctx.createLinearGradient(0, 0, 0, 256);
+  bg.addColorStop(0, '#1e293b');
+  bg.addColorStop(1, '#0f172a');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, 256, 256);
+  // Horizontal brushed aluminum ribbon fins + reflective glass bands
+  for (let row = 0; row < 10; row++) {
+    const y = row * 25 + 4;
+    ctx.fillStyle = '#475569';
+    ctx.fillRect(0, y - 3, 256, 3);
+    for (let col = 0; col < 8; col++) {
+      const x = col * 32 + 3;
+      const s = Math.sin(row * 29.7 + col * 13.9) * 43758.5453;
+      const g = s - Math.floor(s);
       ctx.fillStyle =
-        glassTone > 0.65 ? '#38bdf8' : glassTone > 0.35 ? '#0f172a' : '#fef08a';
-      ctx.fillRect(x, y, 12, 9);
+        g > 0.68 ? '#38bdf8' : g > 0.42 ? '#0c4a6e' : g > 0.2 ? '#fef08a' : '#172554';
+      ctx.fillRect(x, y, 26, 17);
     }
   }
   const tex = new THREE.CanvasTexture(c);
@@ -729,7 +800,7 @@ function buildCraggyMountainGeo(radialSegs: number, heightSegs: number, seed: nu
         Math.sin(theta * 3 + seed) * 0.22 +
         Math.cos(theta * 5 - seed * 1.7) * 0.14 +
         Math.sin(yNorm * 8.5 + theta * 2 + seed) * 0.09;
-      const radialMult = Math.max(0.55, 1 + ridge * (1 - yNorm * 0.32));
+      const radialMult = Math.min(1.28, Math.max(0.58, 1 + ridge * 0.72 * (1 - yNorm * 0.34)));
       if (rBase > 1e-4) {
         x *= radialMult;
         z *= radialMult;
@@ -1040,7 +1111,7 @@ export class WorldStreamingSystem {
       color: 0xffffff,
       map: this.terrainTex,
       vertexColors: true,
-      side: THREE.DoubleSide,
+      side: THREE.FrontSide,
     });
     const whiteBrickTexRef = this.whiteBrickTex;
     terrainMat.onBeforeCompile = (shader) => {
@@ -1093,7 +1164,7 @@ export class WorldStreamingSystem {
     const outerTerrainMat = new THREE.MeshLambertMaterial({
       color: 0xffffff,
       vertexColors: true,
-      side: THREE.DoubleSide,
+      side: THREE.FrontSide,
     });
     this.outerTerrainMesh = new THREE.Mesh(this.outerTerrainGeo, outerTerrainMat);
     this.outerTerrainMesh.matrixAutoUpdate = false;
@@ -1741,18 +1812,31 @@ export class WorldStreamingSystem {
     this.mapStaticGroup.add(tower);
     this.addObstacle({ x: -1455, z: -200, halfW: 7, halfD: 7, minY: 0, maxY: 42 });
 
-    const archGeo = new THREE.BoxGeometry(38, 2.5, 95);
-    const archMat = new THREE.MeshLambertMaterial({ color: 0x334155 });
-    const wallGeo = new THREE.BoxGeometry(2.5, 9, 95);
+    const archGeo = new THREE.BoxGeometry(40, 2.8, 96);
+    const archMat = new THREE.MeshLambertMaterial({ color: 0x1e293b });
+    const wallGeo = new THREE.BoxGeometry(2.8, 9.6, 96);
+    const portalGlowGeo = new THREE.BoxGeometry(36, 0.35, 0.7);
+    const portalGlowMat = new THREE.MeshBasicMaterial({ color: 0x22d3ee });
+    const ceilingStripGeo = new THREE.BoxGeometry(0.55, 0.22, 88);
+    const ceilingStripMat = new THREE.MeshBasicMaterial({ color: 0xbae6fd });
     for (const tz of [-920, -1620]) {
       const roof = new THREE.Mesh(archGeo, archMat);
-      roof.position.set(0, 9.5, tz);
+      roof.position.set(0, 9.9, tz);
       const wL = new THREE.Mesh(wallGeo, archMat);
-      wL.position.set(-19.5, 4.5, tz);
+      wL.position.set(-20.2, 4.8, tz);
       const wR = new THREE.Mesh(wallGeo, archMat);
-      wR.position.set(19.5, 4.5, tz);
-      this.mapStaticGroup.add(roof, wL, wR);
+      wR.position.set(20.2, 4.8, tz);
+      const gFront = new THREE.Mesh(portalGlowGeo, portalGlowMat);
+      gFront.position.set(0, 8.6, tz + 48.1);
+      const gBack = new THREE.Mesh(portalGlowGeo, portalGlowMat);
+      gBack.position.set(0, 8.6, tz - 48.1);
+      const cL = new THREE.Mesh(ceilingStripGeo, ceilingStripMat);
+      cL.position.set(-9.5, 8.45, tz);
+      const cR = new THREE.Mesh(ceilingStripGeo, ceilingStripMat);
+      cR.position.set(9.5, 8.45, tz);
+      this.mapStaticGroup.add(roof, wL, wR, gFront, gBack, cL, cR);
     }
+    this.staticDisposables.push(portalGlowGeo, portalGlowMat, ceilingStripGeo, ceilingStripMat);
 
     this.staticDisposables.push(
       ringTex,
@@ -1810,12 +1894,13 @@ export class WorldStreamingSystem {
     this.commercialWingPool.frustumCulled = false;
     this.scene.add(this.commercialWingPool);
 
-    const spireGeo = new THREE.BoxGeometry(1, 1, 1);
+    // Slender tapered hexagonal sci-fi spire crowns replacing blunt boxes
+    const spireGeo = new THREE.CylinderGeometry(0.08, 0.56, 1, 6);
     spireGeo.translate(0, 0.5, 0);
     const spireMat = new THREE.MeshLambertMaterial({
-      color: 0x38bdf8,
+      color: 0x7dd3fc,
       emissive: 0x0284c7,
-      emissiveIntensity: 0.45,
+      emissiveIntensity: 0.65,
     });
     this.spirePool = new THREE.InstancedMesh(spireGeo, spireMat, 320);
     this.spirePool.frustumCulled = false;
@@ -1862,8 +1947,8 @@ export class WorldStreamingSystem {
     const trailMat = new THREE.MeshLambertMaterial({
       map: this.mountainTrailTex,
       polygonOffset: true,
-      polygonOffsetFactor: -3,
-      polygonOffsetUnits: -3,
+      polygonOffsetFactor: -5,
+      polygonOffsetUnits: -5,
       side: THREE.DoubleSide,
     });
     this.mountainTrailPool = new THREE.InstancedMesh(trailGeo, trailMat, 480);
@@ -2220,7 +2305,8 @@ export class WorldStreamingSystem {
     this.scene.add(this.lod1SilhouettePool);
 
     // 7. Single-draw-call Ultra Horizon Skyline / Landmark Ring (950m..3,200m all around)
-    const ultraCityGeo = new THREE.BoxGeometry(1, 1, 1);
+    const ultraCityGeo = new THREE.CylinderGeometry(0.46, 0.66, 1, 4);
+    ultraCityGeo.rotateY(Math.PI * 0.25);
     ultraCityGeo.translate(0, 0.5, 0);
     const ultraCityMat = new THREE.MeshLambertMaterial({
       color: 0xffffff,
@@ -2357,7 +2443,13 @@ export class WorldStreamingSystem {
     const mz = baseZ + cellHash(gx, gz, 993) * MOUNTAIN_CELL;
     const deep = isDeepFrontier(mx, mz);
     const rad = deep ? 480 + pRand * 520 : 120 + pRand * 185;
-    if (!isMountainClear(mx, mz, rad, activeMap)) return false;
+    const yaw = pRand * Math.PI * 2;
+    const asym = 0.78 + cellHash(gx, gz, 995) * 0.44;
+    const radX = rad * asym;
+    const radZ = rad * (1.8 - asym);
+    // Validate clearance against the FULL displaced asymmetrical mountain skirt (never overlaps any road!)
+    const maxActualRad = Math.max(radX, radZ) * 1.3;
+    if (!isMountainClear(mx, mz, maxActualRad, activeMap)) return false;
 
     const height = deep
       ? 7000 + cellHash(gx, gz, 994) * 1000
@@ -2368,11 +2460,11 @@ export class WorldStreamingSystem {
       activeMap === 'mountain'
         ? Math.min(
             getRawTerrainHeight(mx, mz, activeMap),
-            getRawTerrainHeight(mx - rad * 0.85, mz, activeMap),
-            getRawTerrainHeight(mx + rad * 0.85, mz, activeMap),
-            getRawTerrainHeight(mx, mz - rad * 0.85, activeMap),
-            getRawTerrainHeight(mx, mz + rad * 0.85, activeMap),
-          ) - 90
+            getRawTerrainHeight(mx - radX * 0.9, mz, activeMap),
+            getRawTerrainHeight(mx + radX * 0.9, mz, activeMap),
+            getRawTerrainHeight(mx, mz - radZ * 0.9, activeMap),
+            getRawTerrainHeight(mx, mz + radZ * 0.9, activeMap),
+          ) - 55
         : getRawTerrainHeight(mx, mz, activeMap) - 24;
 
     let peakColorHex = 0x52525b;
@@ -2388,10 +2480,6 @@ export class WorldStreamingSystem {
       peakColorHex = 0x1e293b;
     }
 
-    const yaw = pRand * Math.PI * 2;
-    const asym = 0.78 + cellHash(gx, gz, 995) * 0.48;
-    const radX = rad * asym;
-    const radZ = rad * (1.8 - asym);
     const variant: 0 | 1 = ((gx + gz) & 1) === 0 ? 0 : 1;
 
     const peakMat = new Float32Array(16);
@@ -2429,17 +2517,21 @@ export class WorldStreamingSystem {
     if (pRand < 0.08) return false;
     const deep = isDeepFrontier(mx, mz);
     const rad = deep ? 850 + pRand * 650 : 300 + pRand * 280;
-    if (!isMountainClear(mx, mz, rad + 110, activeMap)) return false;
+    const asym = 0.8 + cellHash(gx, gz, 405) * 0.42;
+    const radX = rad * asym;
+    const radZ = rad * (1.82 - asym);
+    const maxActualRad = Math.max(radX, radZ) * 1.32;
+    if (!isMountainClear(mx, mz, maxActualRad + 110, activeMap)) return false;
 
     const baseElev =
       activeMap === 'mountain'
         ? Math.min(
             getRawTerrainHeight(mx, mz, activeMap),
-            getRawTerrainHeight(mx - rad * 0.8, mz, activeMap),
-            getRawTerrainHeight(mx + rad * 0.8, mz, activeMap),
-            getRawTerrainHeight(mx, mz - rad * 0.8, activeMap),
-            getRawTerrainHeight(mx, mz + rad * 0.8, activeMap),
-          ) - 185
+            getRawTerrainHeight(mx - radX * 0.85, mz, activeMap),
+            getRawTerrainHeight(mx + radX * 0.85, mz, activeMap),
+            getRawTerrainHeight(mx, mz - radZ * 0.85, activeMap),
+            getRawTerrainHeight(mx, mz + radZ * 0.85, activeMap),
+          ) - 165
         : -24;
     const height = deep
       ? 7000 + cellHash(gx, gz, 404) * 1000
@@ -2447,7 +2539,6 @@ export class WorldStreamingSystem {
         ? 340 + cellHash(gx, gz, 404) * 340
         : 240 + cellHash(gx, gz, 404) * 280;
 
-    const asym = 0.8 + cellHash(gx, gz, 405) * 0.45;
     const mat = new Float32Array(16);
     writeYMatrixToArray(
       mat,
@@ -2456,9 +2547,9 @@ export class WorldStreamingSystem {
       baseElev + height * 0.45 - 15,
       mz,
       pRand * Math.PI * 2,
-      rad * asym,
+      radX,
       height,
-      rad * (1.85 - asym),
+      radZ,
     );
     return { mx, mz, mat, variant: ((gx + gz) & 1) === 0 ? 0 : 1 };
   }
@@ -3184,38 +3275,94 @@ export class WorldStreamingSystem {
           let obsHalfD = d * 0.5;
           let buildingYaw = 0;
           if (district === 'downtown' || district === 'commercial') {
-            h = (district === 'downtown' ? 95 : 52) + rH * (district === 'downtown' ? 145 : 78);
-            const yaw = cellHash(cx, cz, salt + 6) > 0.8 ? Math.PI * 0.25 : 0;
-            buildingYaw = yaw;
-            this.pushScratchY(
-              PoolId.Building,
-              bx,
-              by,
-              bz,
-              yaw,
-              w,
-              h,
-              d,
-              CITY_BUILDING_PALETTE[Math.floor(rH * CITY_BUILDING_PALETTE.length)],
-            );
-            // Architectural stepped crown / wing so city skyline is non-boxy
-            this.pushScratchY(
-              PoolId.Building,
-              bx,
-              by + h,
-              bz,
-              yaw,
-              w * 0.68,
-              Math.max(10, h * 0.18),
-              d * 0.68,
-              CITY_BUILDING_PALETTE[(Math.floor(rH * 10) + 1) % CITY_BUILDING_PALETTE.length],
-            );
-            if (h > 95) {
-              this.pushScratchY(PoolId.Spire, bx, by + h * 1.18, bz, yaw, w * 0.34, 14 + rH * 22, d * 0.34);
-            } else if (district === 'commercial') {
-              this.pushScratchY(PoolId.CommercialWing, bx, by, bz, yaw, w * 1.28, 11, d * 1.28);
-              obsHalfW = w * 0.64;
-              obsHalfD = d * 0.64;
+            h = (district === 'downtown' ? 102 : 56) + rH * (district === 'downtown' ? 158 : 84);
+            const archetype = Math.floor(cellHash(cx, cz, salt + 6) * 4);
+            const baseYaw = archetype === 3 ? Math.PI * 0.25 : 0;
+            buildingYaw = baseYaw;
+            const palA = CITY_BUILDING_PALETTE[Math.floor(rH * CITY_BUILDING_PALETTE.length)];
+            const palB = CITY_BUILDING_PALETTE[(Math.floor(rH * 11) + 2) % CITY_BUILDING_PALETTE.length];
+
+            if (archetype === 1 && district === 'downtown') {
+              // Twin-tower glass complex joined by an elevated high-altitude skybridge
+              const tw = w * 0.44;
+              const td = d * 0.86;
+              const gap = w * 0.34;
+              this.pushScratchY(PoolId.CommercialWing, bx, by, bz, 0, w * 1.18, 12, d * 1.12);
+              this.pushScratchY(PoolId.Building, bx - gap, by + 12, bz, 0, tw, h * 0.88, td, palA);
+              this.pushScratchY(PoolId.Building, bx + gap, by + 12, bz, 0, tw, h * 0.78, td, palB);
+              // Elevated skyway connecting twin towers high above street level
+              this.pushScratchY(
+                PoolId.CommercialWing,
+                bx,
+                by + 12 + h * 0.5,
+                bz,
+                0,
+                gap * 2.0 + tw * 0.4,
+                5.5,
+                td * 0.46,
+              );
+              this.pushScratchY(PoolId.Spire, bx - gap, by + 12 + h * 0.88, bz, 0, tw * 0.38, 22 + rH * 28, tw * 0.38);
+              obsHalfW = w * 0.59;
+              obsHalfD = d * 0.56;
+            } else if (archetype === 2 && district === 'downtown') {
+              // Cantilevered futuristic megastructure with overhanging upper deck + glowing billboard
+              this.pushScratchY(PoolId.CommercialWing, bx, by, bz, 0, w * 0.92, 10, d * 0.92);
+              this.pushScratchY(PoolId.Building, bx, by + 10, bz, 0, w * 0.7, h * 0.58, d * 0.7, palA);
+              this.pushScratchY(PoolId.Building, bx, by + 10 + h * 0.58, bz, 0, w * 1.08, h * 0.34, d * 1.02, palB);
+              this.pushScratchY(PoolId.Spire, bx, by + 10 + h * 0.92, bz, 0, w * 0.28, 20 + rH * 30, d * 0.28);
+              this.pushScratchY(
+                PoolId.Billboard,
+                bx,
+                by + 18 + h * 0.36,
+                bz + d * 0.52,
+                0,
+                0.9,
+                0.9,
+                1,
+                BILLBOARD_PALETTE[Math.floor(rH * BILLBOARD_PALETTE.length)],
+              );
+            } else {
+              // Stepped tapered skyscraper or chamfered 45°-rotated glass monolith
+              this.pushScratchY(PoolId.CommercialWing, bx, by, bz, baseYaw, w * 1.18, district === 'commercial' ? 12 : 10, d * 1.18);
+              this.pushScratchY(PoolId.Building, bx, by + 10, bz, baseYaw, w, h * 0.82, d, palA);
+              this.pushScratchY(
+                PoolId.Building,
+                bx,
+                by + 10 + h * 0.82,
+                bz,
+                baseYaw,
+                w * 0.64,
+                Math.max(12, h * 0.22),
+                d * 0.64,
+                palB,
+              );
+              if (h > 82) {
+                this.pushScratchY(
+                  PoolId.Spire,
+                  bx,
+                  by + 10 + h * 1.04,
+                  bz,
+                  baseYaw,
+                  w * 0.32,
+                  18 + rH * 28,
+                  d * 0.32,
+                );
+              }
+              if (district === 'commercial' && cellHash(cx, cz, salt + 9) > 0.55) {
+                this.pushScratchY(
+                  PoolId.Billboard,
+                  bx,
+                  by + 6,
+                  bz + d * 0.62,
+                  0,
+                  0.85,
+                  0.85,
+                  1,
+                  BILLBOARD_PALETTE[Math.floor((rH * 7 + gx) % BILLBOARD_PALETTE.length)],
+                );
+              }
+              obsHalfW = w * 0.59;
+              obsHalfD = d * 0.59;
             }
           } else if (district === 'industrial') {
             w = 34 + cellHash(cx, cz, salt + 3) * 14;
@@ -3381,10 +3528,7 @@ export class WorldStreamingSystem {
 
           if (isDesert) {
             if (
-              (activeMap === 'desert_frontier' &&
-                t === 0 &&
-                Math.abs(tx) > 120 &&
-                Math.abs(tx - 1200) > 120) ||
+              (activeMap === 'desert_frontier' && t === 0) ||
               (activeMap === 'serpent_canyon' && t === 0)
             ) {
               const mw = 22 + r3 * 30;
@@ -3394,12 +3538,9 @@ export class WorldStreamingSystem {
                 const mesaSide = (cx + cz) % 2 === 0 ? 1 : -1;
                 mesaX =
                   getMapWindingRoadX(tz, activeMap) +
-                  mesaSide * (mw + 40 + r1 * 56) * windingSlope;
+                  mesaSide * (mw + 44 + r1 * 56) * windingSlope;
               }
-              if (
-                activeMap === 'serpent_canyon' &&
-                !isWindingRoadClear(mesaX, tz, mw * 1.05, activeMap)
-              ) {
+              if (!isWindingRoadClear(mesaX, tz, mw * 1.18, activeMap)) {
                 continue;
               }
               const ry = getGroundHeight(mesaX, tz, activeMap);
@@ -3407,20 +3548,20 @@ export class WorldStreamingSystem {
               obstacles.push({
                 x: mesaX,
                 z: tz,
-                halfW: mw * 0.85,
-                halfD: mw * 0.85,
-                minY: ry - 3.5,
-                maxY: ry + mh,
+                halfW: mw * 0.88,
+                halfD: mw * 0.88,
+                minY: ry - 2.0,
+                maxY: ry + mh * 0.96,
               });
             } else if (t % 2 === 0) {
               const sx = 3 + r3 * 12;
               const sy = 4 + r3 * 18;
-              if (!isWindingRoadClear(tx, tz, sx * 1.15, activeMap)) continue;
+              if (!isWindingRoadClear(tx, tz, sx * 1.25, activeMap)) continue;
               const ry = getGroundHeight(tx, tz, activeMap);
               this.pushScratchEuler(
                 PoolId.Rock,
                 tx,
-                ry + sy * 0.18,
+                ry + sy * 0.14,
                 tz,
                 r1 * 0.25,
                 r2 * Math.PI,
@@ -3429,20 +3570,14 @@ export class WorldStreamingSystem {
                 sy,
                 sx,
               );
-              if (
-                activeMap === 'serpent_canyon' ||
-                Math.abs(tx - nearestNsLine) < 240 ||
-                Math.abs(tz - nearestEwLine) < 240
-              ) {
-                obstacles.push({
-                  x: tx,
-                  z: tz,
-                  halfW: sx * 0.72,
-                  halfD: sx * 0.72,
-                  minY: ry - 0.5,
-                  maxY: ry + sy * 0.9,
-                });
-              }
+              obstacles.push({
+                x: tx,
+                z: tz,
+                halfW: sx * 0.84,
+                halfD: sx * 0.84,
+                minY: ry - 0.8,
+                maxY: ry + sy * 0.92,
+              });
             } else {
               const cy = getGroundHeight(tx, tz, activeMap);
               const sc = 0.85 + r3 * 0.7;
@@ -3454,7 +3589,7 @@ export class WorldStreamingSystem {
           if (activeMap === 'mountain' && t % 5 === 4) {
             const sx = 2.4 + r3 * 6.5;
             const sy = 2.0 + r2 * 5.2;
-            if (!isWindingRoadClear(tx, tz, sx * 1.15, activeMap)) continue;
+            if (!isWindingRoadClear(tx, tz, sx * 1.28, activeMap)) continue;
             const ry = getGroundHeight(tx, tz, activeMap);
             this.pushScratchEuler(
               PoolId.Rock,
@@ -3468,7 +3603,14 @@ export class WorldStreamingSystem {
               sy,
               sx,
             );
-            obstacles.push({ x: tx, z: tz, halfW: sx * 0.62, halfD: sx * 0.62, minY: ry - 0.5, maxY: ry + sy * 0.85 });
+            obstacles.push({
+              x: tx,
+              z: tz,
+              halfW: sx * 0.82,
+              halfD: sx * 0.82,
+              minY: ry - 0.8,
+              maxY: ry + sy * 0.9,
+            });
             continue;
           }
 
@@ -3857,7 +3999,7 @@ export class WorldStreamingSystem {
         while (z <= zMax && mountainTrailIdx < 480) {
           const distAhead = Math.abs(z - playerZ);
           const nearPlayer = distAhead <= 900;
-          const stepZ = nearPlayer ? 12 : distAhead <= 1900 ? 36 : 72;
+          const stepZ = nearPlayer ? 12 : distAhead <= 1900 ? 24 : 48;
           const x1 = getMapWindingRoadX(z, 'mountain');
           const x2 = getMapWindingRoadX(z + stepZ, 'mountain');
           const midZ = z + stepZ * 0.5;
@@ -3878,7 +4020,7 @@ export class WorldStreamingSystem {
           const horizLen = Math.hypot(x2 - x1, stepZ);
           const segLen = Math.hypot(horizLen, dy) / 22;
           const waterHere = queryWater(midX, midZ, 'mountain').inWater;
-          const trailY = Math.max(gy, (gy1 + gy2) * 0.5) + 0.14;
+          const trailY = Math.max(gy, (gy1 + gy2) * 0.5) + 0.22;
 
           if (waterHere && Math.abs(z - playerZ) <= 1350 && bridgeIdx < 48) {
             writeEulerInstanced(
@@ -4134,10 +4276,11 @@ export class WorldStreamingSystem {
                 ? 0x06b6d4
                 : 0xec4899
               : 0xf59e0b;
-            const rx = Math.cos(yaw) * 12.6;
-            const rz = -Math.sin(yaw) * 12.6;
-            stageEulerTransform(this.stagedFrontierTrim, midX - rx, gy + 0.16, midZ - rz, pitch, yaw, 0, 1, 1, stepZ / 24.5, trimHex);
-            stageEulerTransform(this.stagedFrontierTrim, midX + rx, gy + 0.16, midZ + rz, pitch, yaw, 0, 1, 1, stepZ / 24.5, trimHex);
+            const rx = Math.cos(yaw) * 12.95;
+            const rz = -Math.sin(yaw) * 12.95;
+            const trimScaleZ = Math.hypot(horizLen, dy) / 24.5;
+            stageEulerTransform(this.stagedFrontierTrim, midX - rx, gy + 0.04, midZ - rz, pitch, yaw, 0, 1, 1, trimScaleZ, trimHex);
+            stageEulerTransform(this.stagedFrontierTrim, midX + rx, gy + 0.04, midZ + rz, pitch, yaw, 0, 1, 1, trimScaleZ, trimHex);
           }
 
           if (nearPlayer && (((z % 40) + 40) % 40) === 0 && this.stagedBollard.count + 2 <= 420) {
@@ -4469,14 +4612,45 @@ export class WorldStreamingSystem {
         const lz = oPosArr[ci + 2];
         const wx = snapX + lx;
         const wz = snapZ + lz;
-        const h = getRawTerrainHeight(wx, wz, this.mapId);
+        let h = getRawTerrainHeight(wx, wz, this.mapId);
         const edgeDist = Math.max(Math.abs(lx), Math.abs(lz));
+        const isWindingMap =
+          this.mapId === 'mountain' ||
+          this.mapId === 'serpent_canyon' ||
+          this.mapId === 'neon_pass' ||
+          this.mapId === 'alpine_coast' ||
+          this.mapId === 'tropical_jungle';
+        // Drop outer skirt well below inner mesh & clamp winding road valleys so coarse 636m triangles never bridge over roads
+        if (isWindingMap) {
+          const rx = getMapWindingRoadX(wz, this.mapId);
+          const dWinding = Math.abs(wx - rx) / Math.max(1, getWindingRoadSlopeScale(wz, this.mapId));
+          const roadElev =
+            this.mapId === 'mountain'
+              ? getMountainClimbElevation(wz)
+              : this.mapId === 'serpent_canyon'
+                ? getSerpentCanyonElevation(wz)
+                : this.mapId === 'neon_pass'
+                  ? getNeonPassElevation(wz)
+                  : 0;
+          if (dWinding < 680) {
+            h = Math.min(h, roadElev - 24);
+          }
+        } else if (this.mapId === 'desert_frontier') {
+          const dHwy = Math.min(
+            Math.abs(wx),
+            Math.abs(wx - 1200),
+            Math.abs(wz - getNearestHighwayLine(wz)),
+          );
+          if (dHwy < 680) {
+            h = Math.min(h, -18);
+          }
+        }
         const offsetDrop =
-          edgeDist < 540
-            ? 14.0
-            : edgeDist < 1200
-              ? 14.0 - ((edgeDist - 540) / 660) * 12.2
-              : 1.8;
+          edgeDist < 1050
+            ? 45.0
+            : edgeDist < 1350
+              ? 45.0 - ((edgeDist - 1050) / 300) * 42.2
+              : 2.8;
         oPosArr[ci + 1] = h - offsetDrop;
         const [r, g, b] = this.computeTerrainVertexColor(wx, wz, h);
         oColArr[ci] = r;

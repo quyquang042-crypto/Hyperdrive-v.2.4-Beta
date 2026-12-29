@@ -107,7 +107,7 @@ export class AudioManager {
     environmentVolume: 0.65,
     effectsVolume: 0.8,
     uiVolume: 0.7,
-    musicStyle: 'hypersong',
+    musicStyle: 'beyond_limits',
     musicPlaying: true,
     soundEffectsEnabled: true,
     backgroundMusicEnabled: true,
@@ -453,7 +453,7 @@ export class AudioManager {
     this.settings = {
       ...settings,
       uiVolume: settings.uiVolume ?? 0.7,
-      musicStyle: trackValid ? settings.musicStyle : 'hypersong',
+      musicStyle: trackValid ? settings.musicStyle : 'beyond_limits',
     };
     this.applyVolumes();
   }
@@ -462,7 +462,7 @@ export class AudioManager {
     const trackValid = MUSIC_TRACKS.some((t) => t.id === style);
     this.settings = {
       ...this.settings,
-      musicStyle: trackValid ? style : 'hypersong',
+      musicStyle: trackValid ? style : 'beyond_limits',
     };
     this.syncBgmPlayback();
   }

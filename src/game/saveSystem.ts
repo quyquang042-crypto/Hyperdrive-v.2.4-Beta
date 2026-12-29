@@ -79,7 +79,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
     environmentVolume: 0.65,
     effectsVolume: 0.8,
     uiVolume: 0.7,
-    musicStyle: 'hypersong',
+    musicStyle: 'beyond_limits',
     musicPlaying: true,
     soundEffectsEnabled: true,
     backgroundMusicEnabled: true,
@@ -253,7 +253,7 @@ export function loadSettings(): GameSettings {
     const parsedMusicStyle: MusicStyleId =
       rawMusic === 'beyond_limits' || rawMusic === 'custom_dash' || rawMusic === 'hypersong'
         ? rawMusic
-        : 'hypersong';
+        : 'beyond_limits';
     const audio = {
       ...DEFAULT_SETTINGS.audio,
       ...parsed.audio,

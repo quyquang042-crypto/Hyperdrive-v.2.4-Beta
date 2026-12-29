@@ -117,7 +117,7 @@ const UltraCinematicShader = {
       }
 
       // 4. Optional Sun Volumetric God Rays
-      if (uVolumetricEnabled > 0.5 && uSunVisible > 0.05) {
+      if (uVolumetricEnabled > 0.5 && uSunVisible > 0.15) {
         vec2 rayDelta = (uv - uSunUv) * (0.46 / 5.0);
         vec2 rayUv = uv;
         float decay = 1.0;
@@ -236,13 +236,13 @@ export class UltraPostProcessing {
     const bloomMult = Math.max(0, Math.min(1.5, cfg.bloomIntensity ?? 0.45));
     if (this.bloomPass) {
       this.bloomPass.enabled = bloomMult > 0.02;
-      this.bloomPass.strength = 0.22 * bloomMult * cfg.qualityScale;
-      this.bloomPass.radius = 0.28;
-      this.bloomPass.threshold = bloomMult > 0.9 ? 0.78 : 0.95;
+      this.bloomPass.strength = 0.16 * bloomMult * cfg.qualityScale;
+      this.bloomPass.radius = 0.24;
+      this.bloomPass.threshold = bloomMult > 0.9 ? 0.9 : 0.985;
     }
     if (this.cinematicPass) {
       this.cinematicPass.uniforms.uQualityScale.value = cfg.qualityScale;
-      this.cinematicPass.uniforms.uMotionBlurEnabled.value = cfg.motionBlur === false ? 0.0 : 1.0;
+      this.cinematicPass.uniforms.uMotionBlurEnabled.value = cfg.motionBlur ? 1.0 : 0.0;
       this.cinematicPass.uniforms.uChromaticEnabled.value = cfg.chromaticAberration ? 1.0 : 0.0;
       this.cinematicPass.uniforms.uVolumetricEnabled.value = cfg.volumetricRays === false ? 0.0 : 1.0;
       this.cinematicPass.uniforms.uSharpenAmount.value = Math.max(
@@ -277,18 +277,18 @@ export class UltraPostProcessing {
       const renderPass = new RenderPass(this.scene, this.camera);
       composer.addPass(renderPass);
 
-      const bloomW = Math.max(2, Math.floor(safeW * 0.4));
-      const bloomH = Math.max(2, Math.floor(safeH * 0.4));
+      const bloomW = Math.max(2, Math.floor(safeW * 0.25));
+      const bloomH = Math.max(2, Math.floor(safeH * 0.25));
       const bloomPass = new UnrealBloomPass(
         new THREE.Vector2(bloomW, bloomH),
         0.1 * cfg.qualityScale,
-        0.28,
-        0.95,
+        0.24,
+        0.985,
       );
       composer.addPass(bloomPass);
 
       const cinematicPass = new ShaderPass(UltraCinematicShader);
-      cinematicPass.uniforms.uResolution.value.set(safeW, safeH);
+      cinematicPass.uniforms.uResolution.value.set(rtW, rtH);
       composer.addPass(cinematicPass);
 
       const outputPass = new OutputPass();
@@ -346,10 +346,13 @@ export class UltraPostProcessing {
         this.composer.setPixelRatio(safeDpr);
         this.composer.setSize(safeW, safeH);
         this.bloomPass?.resolution.set(
-          Math.max(2, Math.floor(safeW * 0.4)),
-          Math.max(2, Math.floor(safeH * 0.4)),
+          Math.max(2, Math.floor(safeW * 0.25)),
+          Math.max(2, Math.floor(safeH * 0.25)),
         );
-        this.cinematicPass?.uniforms.uResolution.value.set(safeW, safeH);
+        this.cinematicPass?.uniforms.uResolution.value.set(
+          Math.max(2, Math.floor(safeW * safeDpr)),
+          Math.max(2, Math.floor(safeH * safeDpr)),
+        );
       } catch {
         this.disabledByRuntimeError = true;
         this.dispose();
