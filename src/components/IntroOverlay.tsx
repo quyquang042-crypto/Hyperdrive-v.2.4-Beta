@@ -7,11 +7,13 @@ interface IntroOverlayProps {
   onUnlockAudio?: () => void;
 }
 
-const GAME_AVATAR_SRC = '/assets/aistudio/file_0000000020e8920691dc6fd43fd33425_8fc86a37.png';
-const FAVSTUDIO_SRC = '/assets/aistudio/file_00000000c5889212a902b37eda74a377_c7713d27.png';
+const GAME_AVATAR_SRC = '/assets/aistudio/intro_avatar.jpg';
+const SUPERCAR_VIDEO_SRC = '/assets/aistudio/YouCut_20261226_230410789_ed54b183.mp4';
+const FAVSTUDIO_SRC = '/assets/aistudio/intro_favstudio.jpg';
 const INTRO_PART_MS = 6000;
+const SUPERCAR_VIDEO_MAX_MS = 6500;
 
-type IntroPhase = 'start_gate' | 'hyperdrive' | 'favstudio' | 'done';
+type IntroPhase = 'start_gate' | 'hyperdrive' | 'supercar_video' | 'favstudio' | 'done';
 
 export const IntroOverlay: React.FC<IntroOverlayProps> = ({
   onComplete,
@@ -23,12 +25,18 @@ export const IntroOverlay: React.FC<IntroOverlayProps> = ({
   const completedRef = useRef(false);
   const phaseTimerRef = useRef<number | null>(null);
   const exitTimerRef = useRef<number | null>(null);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const onCompleteRef = useRef(onComplete);
+  onCompleteRef.current = onComplete;
 
-  const clearTimers = () => {
+  const clearPhaseTimer = () => {
     if (phaseTimerRef.current !== null) {
       window.clearTimeout(phaseTimerRef.current);
       phaseTimerRef.current = null;
     }
+  };
+
+  const clearExitTimer = () => {
     if (exitTimerRef.current !== null) {
       window.clearTimeout(exitTimerRef.current);
       exitTimerRef.current = null;
@@ -38,12 +46,33 @@ export const IntroOverlay: React.FC<IntroOverlayProps> = ({
   const finishIntro = () => {
     if (completedRef.current) return;
     completedRef.current = true;
-    clearTimers();
+    clearPhaseTimer();
+    if (videoRef.current) {
+      try {
+        videoRef.current.pause();
+      } catch {
+        // ignore video pause errors
+      }
+    }
     setFadingOut(true);
     setPhase('done');
+    clearExitTimer();
     exitTimerRef.current = window.setTimeout(() => {
-      onComplete();
+      exitTimerRef.current = null;
+      onCompleteRef.current();
     }, 320);
+  };
+
+  const advanceToFavStudio = () => {
+    clearPhaseTimer();
+    if (videoRef.current) {
+      try {
+        videoRef.current.pause();
+      } catch {
+        // ignore video pause errors
+      }
+    }
+    setPhase((prev) => (prev === 'supercar_video' ? 'favstudio' : prev));
   };
 
   const handleStartClick = () => {
@@ -52,18 +81,45 @@ export const IntroOverlay: React.FC<IntroOverlayProps> = ({
     setPhase('hyperdrive');
   };
 
+  // Clear exit timer ONLY on unmount so setting phase='done' never cancels onComplete()
   useEffect(() => {
-    clearTimers();
+    return () => {
+      clearPhaseTimer();
+      clearExitTimer();
+    };
+  }, []);
+
+  useEffect(() => {
+    clearPhaseTimer();
     if (phase === 'hyperdrive') {
       phaseTimerRef.current = window.setTimeout(() => {
-        setPhase('favstudio');
+        setPhase('supercar_video');
       }, INTRO_PART_MS);
+    } else if (phase === 'supercar_video') {
+      const vid = videoRef.current;
+      if (vid) {
+        vid.currentTime = 0;
+        vid.muted = false;
+        const p = vid.play();
+        if (p && typeof p.catch === 'function') {
+          p.catch(() => {
+            vid.muted = true;
+            void vid.play().catch(() => {
+              advanceToFavStudio();
+            });
+          });
+        }
+      }
+      // Cap video phase around 6.5s (or end earlier on onEnded/onError) so it never hangs
+      phaseTimerRef.current = window.setTimeout(() => {
+        advanceToFavStudio();
+      }, SUPERCAR_VIDEO_MAX_MS);
     } else if (phase === 'favstudio') {
       phaseTimerRef.current = window.setTimeout(() => {
         finishIntro();
       }, INTRO_PART_MS);
     }
-    return clearTimers;
+    return clearPhaseTimer;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase]);
 
@@ -204,6 +260,31 @@ export const IntroOverlay: React.FC<IntroOverlayProps> = ({
             <div
               className="h-full bg-gradient-to-r from-amber-400 via-cyan-300 to-amber-400 origin-left"
               style={{ animation: 'hdProgress6s 6s linear forwards' }}
+            />
+          </div>
+        </div>
+      )}
+
+      {phase === 'supercar_video' && (
+        <div
+          key="phase-supercar-video"
+          data-testid="intro-phase-supercar-video"
+          className="relative w-full h-full flex items-center justify-center bg-black overflow-hidden"
+        >
+          <video
+            ref={videoRef}
+            src={SUPERCAR_VIDEO_SRC}
+            autoPlay
+            playsInline
+            preload="auto"
+            onEnded={advanceToFavStudio}
+            onError={advanceToFavStudio}
+            className="w-full h-full object-contain sm:object-cover bg-black"
+          />
+          <div className="absolute bottom-6 w-44 sm:w-56 h-0.5 bg-zinc-800/80 rounded-full overflow-hidden pointer-events-none">
+            <div
+              className="h-full bg-gradient-to-r from-cyan-400 via-amber-300 to-cyan-400 origin-left"
+              style={{ animation: `hdProgress6s ${SUPERCAR_VIDEO_MAX_MS}ms linear forwards` }}
             />
           </div>
         </div>

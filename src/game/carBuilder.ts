@@ -343,8 +343,7 @@ function createBodyMaterial(
         roughness: 0.12,
         clearcoat: 1.0,
         clearcoatRoughness: 0.05,
-        iridescence: 0.65,
-        iridescenceIOR: 1.4,
+        reflectivity: 0.96,
         envMapIntensity: 1.85,
       });
     case 'glossy':

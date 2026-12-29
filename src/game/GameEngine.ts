@@ -255,6 +255,7 @@ export class GameEngine {
   private static readonly EMPTY_MP_PEERS: HudSnapshot['multiplayer']['peers'] = [];
 
   private frameId = 0;
+  private loopTickFn: (() => void) | null = null;
   private frameCounter = 0;
   private disposed = false;
   private renderSuspended = false;
@@ -550,7 +551,6 @@ export class GameEngine {
       this.mapId,
     );
     this.audio.setSettings(this.settings.audio);
-    this.audio.bootBackgroundMusic();
 
     // 6. Articulated Walking Driver Model (initially hidden until player exits car)
     this.characterHandles = buildCharacterModel(initialCustom.bodyColor);
@@ -1818,6 +1818,11 @@ export class GameEngine {
     this.pushHudSnapshot(true);
   }
 
+  public unlockAudioAfterStartGate(): void {
+    this.audio.init();
+    this.audio.bootBackgroundMusic();
+  }
+
   public setRenderSuspended(suspended: boolean): void {
     const next = Boolean(suspended);
     if (this.renderSuspended === next) return;
@@ -1826,6 +1831,11 @@ export class GameEngine {
       this.clearAllInputs();
     } else {
       this.lastTimestamp = performance.now();
+      if (!this.disposed && this.loopTickFn) {
+        cancelAnimationFrame(this.frameId);
+        clearTimeout(this.frameId);
+        this.frameId = requestAnimationFrame(this.loopTickFn);
+      }
     }
   }
 
@@ -1974,6 +1984,7 @@ export class GameEngine {
     }
     document.body.dataset.state = screen;
     if (screen === 'playing') {
+      this.lastTimestamp = performance.now();
       this.audio.init();
       this.audio.bootBackgroundMusic();
       this.audio.resumeLoops();
@@ -3702,6 +3713,7 @@ export class GameEngine {
         this.frameId = window.setTimeout(tick, 180);
         return;
       }
+      try {
       this.frameCounter++;
       const now = performance.now();
       const rawDt = Math.max(0.001, (now - this.lastTimestamp) / 1000);
@@ -4920,18 +4932,23 @@ export class GameEngine {
         this.frameCounter > 2;
       if (!skipPausedRender) {
         if (this.ultraPost.isActive()) {
-          const sunVis = this.weather.getSunScreenUv(this.camera, this.sunScreenUv);
-          const speedNorm = this.adminState.enabled
-            ? Math.min(1, Math.log10(1 + this.vehicleState.speedKmh / 120) / 3.2)
-            : Math.min(1, this.vehicleState.speedKmh / 480);
-          this.ultraPost.render(
-            this.elapsed,
-            speedNorm,
-            this.sunScreenUv,
-            sunVis,
-            Boolean(this.vehicleState.underwater),
-            this.passingShock,
-          );
+          try {
+            const sunVis = this.weather.getSunScreenUv(this.camera, this.sunScreenUv);
+            const speedNorm = this.adminState.enabled
+              ? Math.min(1, Math.log10(1 + this.vehicleState.speedKmh / 120) / 3.2)
+              : Math.min(1, this.vehicleState.speedKmh / 480);
+            this.ultraPost.render(
+              this.elapsed,
+              speedNorm,
+              this.sunScreenUv,
+              sunVis,
+              Boolean(this.vehicleState.underwater),
+              this.passingShock,
+            );
+          } catch (postErr) {
+            console.error('Ultra post-processing fallback:', postErr);
+            this.renderer.render(this.scene, this.camera);
+          }
         } else {
           this.renderer.render(this.scene, this.camera);
         }
@@ -4941,18 +4958,24 @@ export class GameEngine {
         this.lastHudPush = now;
         this.pushHudSnapshot(false);
       }
-
-      if (this.isSoftwareGl) {
-        this.scheduleSoftwareGlNextFrame(() => {
-          if (!this.disposed) {
+      } catch (err) {
+        console.error('GameEngine tick error:', err);
+      } finally {
+        if (!this.disposed) {
+          if (this.isSoftwareGl) {
+            this.scheduleSoftwareGlNextFrame(() => {
+              if (!this.disposed) {
+                this.frameId = requestAnimationFrame(tick);
+              }
+            });
+          } else {
             this.frameId = requestAnimationFrame(tick);
           }
-        });
-      } else {
-        this.frameId = requestAnimationFrame(tick);
+        }
       }
     };
 
+    this.loopTickFn = tick;
     this.frameId = requestAnimationFrame(tick);
   }
 

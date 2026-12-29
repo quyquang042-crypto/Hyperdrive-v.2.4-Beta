@@ -420,6 +420,7 @@ export default function App() {
   subModalRef.current = subModal;
   const showIntroRef = useRef(showIntro);
   showIntroRef.current = showIntro;
+  const startGatePassedRef = useRef<boolean>(autostartFlag);
   const showStartupAuthRef = useRef(showStartupAuth);
   showStartupAuthRef.current = showStartupAuth;
   const adminEnabledRef = useRef(adminState.enabled);
@@ -443,9 +444,10 @@ export default function App() {
     return () => window.removeEventListener('resize', checkOrientation);
   }, []);
 
-  // Unlock Web Audio & looping OST cleanly on the first user gesture anywhere in the app
+  // Unlock Web Audio & looping OST cleanly on the first user gesture AFTER the Start gate is clicked
   useEffect(() => {
     const unlock = () => {
+      if (!startGatePassedRef.current) return;
       const audio = engineRef.current?.audio;
       if (!audio) return;
       audio.init();
@@ -912,6 +914,9 @@ export default function App() {
     ensureUnlockedVehicleActive();
     setSubModal('none');
     setScreen('playing');
+    if (!showStartupAuthRef.current && !showIntroRef.current) {
+      engineRef.current?.setRenderSuspended(false);
+    }
     engineRef.current?.setScreen('playing', 'none');
   }, [ensureUnlockedVehicleActive]);
 
@@ -1184,7 +1189,15 @@ export default function App() {
     }
   }, []);
 
+  const handleStartGatePassed = useCallback(() => {
+    startGatePassedRef.current = true;
+    engineRef.current?.unlockAudioAfterStartGate();
+    engineRef.current?.audio.playCinematicIntro();
+  }, []);
+
   const handleRequestIntroAudio = useCallback(() => {
+    startGatePassedRef.current = true;
+    engineRef.current?.unlockAudioAfterStartGate();
     engineRef.current?.audio.playCinematicIntro();
   }, []);
 
@@ -2756,6 +2769,7 @@ export default function App() {
       {showIntro && (
         <IntroOverlay
           onComplete={handleCompleteIntro}
+          onStartGatePassed={handleStartGatePassed}
           onUnlockAudio={handleRequestIntroAudio}
         />
       )}

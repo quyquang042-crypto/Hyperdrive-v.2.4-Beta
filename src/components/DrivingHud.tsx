@@ -767,13 +767,14 @@ export const DrivingHud: React.FC<DrivingHudProps> = React.memo(({
   const miniEl = elMap?.minimap;
   const speedoEl = elMap?.speedometer;
 
+  const clampPx = (v: number, min: number, max: number) => Math.max(min, Math.min(max, v));
   const steeringScaleStyle: React.CSSProperties = {
-    transform: `translate(${hudLayout.steeringOffsetX + (steerEl ? Math.round((steerEl.xPct - 10) * 3.2) : 0)}px, ${hudLayout.buttonOffsetY + (steerEl ? Math.round((steerEl.yPct - 84) * 2.4) : 0)}px) scale(${effectiveBtnScale * (steerEl?.scale ?? 1)})`,
+    transform: `translate(${clampPx(hudLayout.steeringOffsetX + (steerEl ? Math.round((steerEl.xPct - 10) * 3.2) : 0), -180, 220)}px, ${clampPx(hudLayout.buttonOffsetY + (steerEl ? Math.round((steerEl.yPct - 84) * 2.4) : 0), -200, 120)}px) scale(${effectiveBtnScale * (steerEl?.scale ?? 1)})`,
     opacity: hud.uiHidden || steerEl?.visible === false ? 0 : controls.buttonOpacity * (steerEl?.opacity ?? 1),
     display: steerEl?.visible === false ? 'none' : undefined,
   };
   const pedalsScaleStyle: React.CSSProperties = {
-    transform: `translate(${hudLayout.pedalsOffsetX + (gasEl ? Math.round((gasEl.xPct - 91) * 3.2) : 0)}px, ${hudLayout.buttonOffsetY + (gasEl ? Math.round((gasEl.yPct - 80) * 2.4) : 0)}px) scale(${effectiveBtnScale * (gasEl?.scale ?? 1)})`,
+    transform: `translate(${clampPx(hudLayout.pedalsOffsetX + (gasEl ? Math.round((gasEl.xPct - 91) * 3.2) : 0), -220, 180)}px, ${clampPx(hudLayout.buttonOffsetY + (gasEl ? Math.round((gasEl.yPct - 80) * 2.4) : 0), -200, 120)}px) scale(${effectiveBtnScale * (gasEl?.scale ?? 1)})`,
     opacity: hud.uiHidden || gasEl?.visible === false ? 0 : controls.buttonOpacity * (gasEl?.opacity ?? 1),
     display: gasEl?.visible === false ? 'none' : undefined,
   };
@@ -786,7 +787,7 @@ export const DrivingHud: React.FC<DrivingHudProps> = React.memo(({
       }
     : undefined;
   const speedoCustomStyle: React.CSSProperties = {
-    transform: `translate(${speedoEl ? Math.round((speedoEl.xPct - 50) * 3.5) : 0}px, ${speedoEl ? Math.round((speedoEl.yPct - 88) * 2.2) : 0}px) scale(${hudLayout.speedoScale * (speedoEl?.scale ?? 1)})`,
+    transform: `translate(${clampPx(speedoEl ? Math.round((speedoEl.xPct - 50) * 3.5) : 0, -240, 240)}px, ${clampPx(speedoEl ? Math.round((speedoEl.yPct - 88) * 2.2) : 0, -180, 80)}px) scale(${hudLayout.speedoScale * (speedoEl?.scale ?? 1)})`,
     opacity: speedoEl?.visible === false ? 0 : (speedoEl?.opacity ?? 1),
     display: speedoEl?.visible === false ? 'none' : undefined,
   };
