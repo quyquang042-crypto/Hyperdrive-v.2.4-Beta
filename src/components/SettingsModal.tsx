@@ -597,7 +597,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     <Sparkles className="w-3.5 h-3.5 text-cyan-400" />
                     <span>Render, Shader &amp; Post-FX (Peak Graphics)</span>
                   </span>
-                  <span className="text-[10px] font-mono text-zinc-400">v2.4.6 Beta</span>
+                  <span className="text-[10px] font-mono text-zinc-400">v2.4.7 Beta</span>
                 </div>
 
                 {/* 1. Shader Color Preset */}
@@ -2074,7 +2074,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               : settings.gameplay.speedUnit === 'kmh'
                 ? 'km/h'
                 : 'Auto (km/h · km/s)'}{' '}
-            · v2.4.6 Beta
+            · v2.4.7 Beta
           </span>
           <span data-testid="creator-static-signature" className="text-zinc-500 px-2 py-1 select-none">
             Created by MrQQuys

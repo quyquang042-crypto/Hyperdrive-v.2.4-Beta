@@ -22,7 +22,7 @@ import {
   X,
   Zap,
 } from 'lucide-react';
-import { ADMIN_NUMERIC_ID, isAuthorizedAdminEmail } from '../game/adminSystem';
+import { ADMIN_NUMERIC_ID } from '../game/adminSystem';
 import { adminGiftToUser, CloudUserProfileData, searchRegisteredUsers } from '../game/cloudSync';
 import { ADMIN_GRANT_GOLD_AMOUNT, AVATARS, parseAdminCommand } from '../game/shopData';
 import { AdminSpeedTier, HudSnapshot, VehicleStyleId } from '../game/types';
@@ -686,7 +686,7 @@ export const AdminCommandPanel: React.FC<AdminCommandPanelProps> = ({
                           ? lastSeenObj.seconds * 1000
                           : 0;
                     const isOnline = Boolean(p.online) && lastSeenMs > 0 && Date.now() - lastSeenMs < 180_000;
-                    const isAdm = Boolean(p.adminUnlocked || p.grantedAdmin || isAuthorizedAdminEmail(p.email));
+                    const isAdm = Boolean(p.adminUnlocked || p.grantedAdmin);
                     const shownId = isAdm ? ADMIN_NUMERIC_ID : p.numericId || p.uid.slice(0, 10);
                     return (
                       <div

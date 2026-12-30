@@ -15,6 +15,7 @@ export interface NonLinearSteeringInput {
   speedMs: number;
   steerResponse: number;
   userSensitivity: number;
+  steeringUpgradePct?: number; // 0..100 per-vehicle Garage upgrade
   adminEnabled: boolean;
   dt: number;
 }
@@ -54,6 +55,9 @@ export type PhysicsStepFn = (
     gravityScale?: number | null;
     godMode?: boolean;
     nitroLevel?: number;
+    speedUpgradePct?: number;
+    steeringUpgradePct?: number;
+    hpUpgradePct?: number;
   },
 ) => VehicleDynamicState;
 
@@ -99,9 +103,14 @@ export class VehicleController {
       speedMs,
       steerResponse,
       userSensitivity,
+      steeringUpgradePct = 0,
       adminEnabled,
       dt,
     } = params;
+
+    const upgRatio = Math.max(0, Math.min(1, steeringUpgradePct / 100)); // 0..1 (+100% max)
+    // Crisp hold ramp: upgraded steering snaps into turn faster instead of feeling overly smooth/laggy
+    const holdWindow = Math.max(0.11, 0.28 - upgRatio * 0.14);
 
     let nextHoldTime = steerHoldTime;
     if (steerDir !== 0) {
@@ -111,21 +120,24 @@ export class VehicleController {
         nextHoldTime = Math.min(0.65, steerHoldTime + dt);
       }
     } else {
-      nextHoldTime = Math.max(0, steerHoldTime - dt * 5.0);
+      nextHoldTime = Math.max(0, steerHoldTime - dt * (5.0 + upgRatio * 3.0));
     }
 
-    // Smoothstep S-curve progressive input shaping
-    const normHold = Math.min(1, nextHoldTime / 0.28);
+    // Smoothstep S-curve progressive input shaping (tighter initial bite when upgraded)
+    const normHold = Math.min(1, nextHoldTime / holdWindow);
     const smoothHold = normHold * normHold * (3 - 2 * normHold);
-    const progressiveDeflection = steerDir !== 0 ? 0.38 + 0.62 * smoothHold : 0;
+    const baseBite = 0.38 + upgRatio * 0.24;
+    const progressiveDeflection = steerDir !== 0 ? baseBite + (1 - baseBite) * smoothHold : 0;
 
     // Non-linear speed-sensitive attenuation
     const sensitivityFactor = VehicleController.computeSpeedSensitivity(
       speedMs,
       adminEnabled,
     );
-    const sensScale = Math.max(0.35, Math.min(2.1, userSensitivity / 10));
-    const maxSteerAngle = 0.34 * sensitivityFactor * sensScale;
+    const baseSensScale = Math.max(0.35, Math.min(2.1, userSensitivity / 10));
+    // Steering upgrade boosts wheel angle up to +100% total responsiveness with a controlled curve
+    const upgradeSensMult = 1 + upgRatio * 0.85;
+    const maxSteerAngle = Math.min(0.62, 0.34 * sensitivityFactor * baseSensScale * upgradeSensMult);
     const targetSteer = steerDir * maxSteerAngle * progressiveDeflection;
 
     const delta = targetSteer - currentSteerAngle;
@@ -136,20 +148,19 @@ export class VehicleController {
 
     let nextSteer = currentSteerAngle;
     if (isTurningAwayFromCenter) {
-      // Non-linear turn-in interpolation: slower & smoother at higher velocities and small deflections
       const normalizedGap = Math.min(
         1,
         Math.abs(delta) / Math.max(0.02, maxSteerAngle),
       );
       const speedDamp = 0.32 + 0.68 * sensitivityFactor;
-      const turnRate = 4.6 * steerResponse * speedDamp;
+      const turnRate = 4.6 * steerResponse * speedDamp * (1 + upgRatio * 1.0);
       const baseAlpha = 1 - Math.exp(-turnRate * dt);
       const nonLinearAlpha =
-        baseAlpha * (0.52 + 0.48 * Math.pow(normalizedGap, 0.35));
+        baseAlpha * (0.52 + upgRatio * 0.22 + (0.48 - upgRatio * 0.22) * Math.pow(normalizedGap, 0.35));
       nextSteer = currentSteerAngle + delta * Math.min(1, nonLinearAlpha);
     } else {
       // Crisp self-aligning return-to-center / counter-steer interpolation
-      const returnRate = 10.5 * (1 + 0.3 * (1 - sensitivityFactor));
+      const returnRate = 10.5 * (1 + 0.3 * (1 - sensitivityFactor)) * (1 + upgRatio * 0.55);
       const returnAlpha = 1 - Math.exp(-returnRate * dt);
       nextSteer = currentSteerAngle + delta * Math.min(1, returnAlpha);
     }

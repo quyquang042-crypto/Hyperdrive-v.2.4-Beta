@@ -386,6 +386,11 @@ service cloud.firestore {
         resource.data.ownerId == request.auth.uid;
     }
 
+    match /adminAccess/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId) && isAuthorizedAdminEmail();
+      allow list, create, update, delete: if false;
+    }
+
     match /test/connection {
       allow get: if true;
       allow list, write: if false;

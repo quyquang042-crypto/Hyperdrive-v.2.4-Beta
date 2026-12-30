@@ -72,7 +72,12 @@ import {
   stepVehiclePhysics,
 } from './physics';
 import { getNitroLevelStats } from './nitroSystem';
-import { loadNitroLevel } from './saveSystem';
+import { loadVehicleUpgradesMap } from './saveSystem';
+import {
+  getStatUpgradeBonusPct,
+  getVehicleUpgrades,
+  VehicleUpgrades,
+} from './vehicleUpgrades';
 import { AVATARS, computeShopUpgradeBonuses } from './shopData';
 import { computeTimerAutopilotPlan } from './stopwatch';
 import { TrafficSystem } from './trafficSystem';
@@ -217,7 +222,8 @@ export class GameEngine {
   private customization: VehicleCustomization;
   private settings: GameSettings;
   private adminState: AdminState;
-  private nitroLevel: number = loadNitroLevel();
+  private vehicleUpgradesMap: Partial<Record<VehicleStyleId, VehicleUpgrades>> =
+    loadVehicleUpgradesMap();
 
   private screen: GameScreenState = 'title';
   private showcaseMode: 'title' | 'garage' | 'none' = 'title';
@@ -2278,8 +2284,18 @@ export class GameEngine {
     this.pushHudSnapshot(true);
   }
 
+  public setVehicleUpgradesMap(map: Partial<Record<VehicleStyleId, VehicleUpgrades>>): void {
+    this.vehicleUpgradesMap = { ...map };
+    this.pushHudSnapshot(true);
+  }
+
   public setNitroLevel(level: number): void {
-    this.nitroLevel = Math.max(1, Math.min(10, Math.floor(level)));
+    const clamped = Math.max(1, Math.min(10, Math.floor(level)));
+    const cur = getVehicleUpgrades(this.vehicleUpgradesMap, this.selectedVehicleId);
+    this.vehicleUpgradesMap = {
+      ...this.vehicleUpgradesMap,
+      [this.selectedVehicleId]: { ...cur, nitroLevel: clamped },
+    };
     this.pushHudSnapshot(true);
   }
 
@@ -4174,6 +4190,15 @@ export class GameEngine {
                   modeMaxSpeedKmh: modeSpeedCapKmh,
                   shopSpeedBonusKmh: shopBonuses.bonusSpeedKmh,
                   shopHpBonus: shopBonuses.bonusHp,
+                  speedUpgradePct: getStatUpgradeBonusPct(
+                    getVehicleUpgrades(this.vehicleUpgradesMap, this.selectedVehicleId).speedLevel,
+                  ),
+                  steeringUpgradePct: getStatUpgradeBonusPct(
+                    getVehicleUpgrades(this.vehicleUpgradesMap, this.selectedVehicleId).steeringLevel,
+                  ),
+                  hpUpgradePct: getStatUpgradeBonusPct(
+                    getVehicleUpgrades(this.vehicleUpgradesMap, this.selectedVehicleId).hpLevel,
+                  ),
                 },
               );
               this.vehicleState = stepped.state;
@@ -4228,6 +4253,15 @@ export class GameEngine {
                   modeMaxSpeedKmh: modeSpeedCapKmh,
                   shopSpeedBonusKmh: 0,
                   shopHpBonus: shopBonuses.bonusHp,
+                  speedUpgradePct: getStatUpgradeBonusPct(
+                    getVehicleUpgrades(this.vehicleUpgradesMap, this.selectedVehicleId).speedLevel,
+                  ),
+                  steeringUpgradePct: getStatUpgradeBonusPct(
+                    getVehicleUpgrades(this.vehicleUpgradesMap, this.selectedVehicleId).steeringLevel,
+                  ),
+                  hpUpgradePct: getStatUpgradeBonusPct(
+                    getVehicleUpgrades(this.vehicleUpgradesMap, this.selectedVehicleId).hpLevel,
+                  ),
                 },
               );
               this.vehicleState = stepped.state;
@@ -4267,7 +4301,16 @@ export class GameEngine {
                   obstacles: worldObs,
                   gravityScale: this.adminState.enabled ? this.adminGravityScale : null,
                   godMode: this.adminState.enabled && this.adminGodMode,
-                  nitroLevel: this.nitroLevel,
+                  nitroLevel: getVehicleUpgrades(this.vehicleUpgradesMap, this.selectedVehicleId).nitroLevel,
+                  speedUpgradePct: getStatUpgradeBonusPct(
+                    getVehicleUpgrades(this.vehicleUpgradesMap, this.selectedVehicleId).speedLevel,
+                  ),
+                  steeringUpgradePct: getStatUpgradeBonusPct(
+                    getVehicleUpgrades(this.vehicleUpgradesMap, this.selectedVehicleId).steeringLevel,
+                  ),
+                  hpUpgradePct: getStatUpgradeBonusPct(
+                    getVehicleUpgrades(this.vehicleUpgradesMap, this.selectedVehicleId).hpLevel,
+                  ),
                 },
                 stepVehiclePhysics,
               );
@@ -5097,9 +5140,16 @@ export class GameEngine {
       horsepower: v.activeHorsepower,
       nitroEnergy: Math.round(v.nitroEnergy),
       nitroActive: v.nitroActive,
-      nitroLevel: this.nitroLevel,
-      nitroRawEnergy: Math.round((v.nitroEnergy / 100) * getNitroLevelStats(this.nitroLevel).maxEnergy),
-      nitroMaxEnergy: getNitroLevelStats(this.nitroLevel).maxEnergy,
+      nitroLevel: getVehicleUpgrades(this.vehicleUpgradesMap, this.selectedVehicleId).nitroLevel,
+      nitroRawEnergy: Math.round(
+        (v.nitroEnergy / 100) *
+          getNitroLevelStats(
+            getVehicleUpgrades(this.vehicleUpgradesMap, this.selectedVehicleId).nitroLevel,
+          ).maxEnergy,
+      ),
+      nitroMaxEnergy: getNitroLevelStats(
+        getVehicleUpgrades(this.vehicleUpgradesMap, this.selectedVehicleId).nitroLevel,
+      ).maxEnergy,
       minimapNearby: (() => {
         const nearby: { x: number; z: number; kind: 'obstacle' | 'traffic' | 'ped' | 'peer' }[] = [];
         const R2 = 220 * 220;

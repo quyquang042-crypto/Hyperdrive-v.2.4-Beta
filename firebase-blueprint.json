@@ -232,6 +232,17 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "AdminAccessProbe": {
+      "title": "Owner Admin Authorization Probe",
+      "description": "Read-only Firebase-enforced authorization gate allowing verified owner admins to confirm access without exposing any admin email list to client bundles.",
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "description": "Optional marker; permission is governed solely by Firebase Auth verified email rules."
+        }
+      }
     }
   },
   "firestore": {
@@ -242,6 +253,10 @@
     "/leaderboard/{entryId}": {
       "schema": { "$ref": "#/entities/LeaderboardEntry" },
       "description": "Publicly readable Top 100 leaderboard entries owned and updated exclusively by their driver."
+    },
+    "/adminAccess/{userId}": {
+      "schema": { "$ref": "#/entities/AdminAccessProbe" },
+      "description": "Owner-only read probe enforcing server-side admin authorization via Firestore Security Rules (no list or write access)."
     }
   }
 }

@@ -27,6 +27,7 @@ import {
   adminSetCloudLightSpeed,
   adminSetUserAdminRole,
   CloudUserProfileData,
+  clearAdminAccessCache,
   enqueuePendingCloudSync,
   flushPendingCloudSync,
   formatEmailAuthError,
@@ -45,6 +46,7 @@ import {
   signInWithEmail,
   signInWithGoogle,
   signOutGoogle,
+  verifyOwnerAdminAccess,
 } from './game/cloudSync';
 import {
   ADMIN_MAX_SPEED_KMH,
@@ -52,7 +54,6 @@ import {
   createInitialAdminState,
   DEFAULT_VEHICLE_MAX_SPEED_KMH,
   grantLocalAdminName,
-  isAuthorizedAdminEmail,
   isLocalGrantedAdminName,
   loadGrantedAdminNames,
   resolveAdminStateForUser,
@@ -89,6 +90,7 @@ import {
   loadTitleBackground,
   loadTotalDistanceKm,
   loadUnlockedVehicles,
+  loadVehicleUpgradesMap,
   LocalPlayerProfile,
   saveActiveTheme,
   saveCustomizationMap,
@@ -105,7 +107,14 @@ import {
   saveTitleBackground,
   saveTotalDistanceKm,
   saveUnlockedVehicles,
+  saveVehicleUpgradesMap,
 } from './game/saveSystem';
+import {
+  applyVehicleStatUpgrade,
+  getVehicleUpgrades,
+  VehicleUpgrades,
+  VehicleUpgradeStat,
+} from './game/vehicleUpgrades';
 import {
   applyThemeCssVariables,
   calculateIncrementalGoldEarned,
@@ -308,6 +317,9 @@ export default function App() {
   const [activeTheme, setActiveTheme] = useState<ThemeId>(() => loadActiveTheme());
   const [titleBg, setTitleBg] = useState<TitleBgStyleId>(() => loadTitleBackground());
   const [nitroLevel, setNitroLevel] = useState<number>(() => loadNitroLevel());
+  const [vehicleUpgradesMap, setVehicleUpgradesMap] = useState<
+    Partial<Record<VehicleStyleId, VehicleUpgrades>>
+  >(() => loadVehicleUpgradesMap());
   const [localProfile, setLocalProfile] = useState<LocalPlayerProfile>(() =>
     loadLocalPlayerProfile(),
   );
@@ -334,10 +346,10 @@ export default function App() {
   );
   const [settings, setSettings] = useState<GameSettings>(() => loadSettings());
   const [adminState, setAdminState] = useState<AdminState>(() => {
-    const initial = createInitialAdminState(null, false);
+    const initial = createInitialAdminState(false, null);
     const localName = loadLocalPlayerProfile().displayName;
     return isLocalGrantedAdminName(localName)
-      ? resolveAdminStateForUser(initial, null, false, true)
+      ? resolveAdminStateForUser(initial, false, null, true)
       : initial;
   });
   const [grantedAdminNames, setGrantedAdminNames] = useState<string[]>(() =>
@@ -402,6 +414,8 @@ export default function App() {
   const [cloudStatus, setCloudStatus] = useState<'online' | 'offline' | 'checking' | 'error'>('checking');
   const [cloudProfile, setCloudProfile] = useState<CloudUserProfileData | null>(null);
   const prevAuthWasAdminRef = useRef<boolean>(false);
+  const [isOwnerAdmin, setIsOwnerAdmin] = useState(false);
+  const isOwnerAdminRef = useRef<boolean>(false);
 
   const hasAccountPassword = Boolean(
     cloudUser && (hasPasswordProvider(cloudUser) || passwordLinkedUid === cloudUser.uid),
@@ -459,6 +473,8 @@ export default function App() {
   autoRotateRef.current = autoRotate;
   const nitroLevelRef = useRef(nitroLevel);
   nitroLevelRef.current = nitroLevel;
+  const vehicleUpgradesMapRef = useRef(vehicleUpgradesMap);
+  vehicleUpgradesMapRef.current = vehicleUpgradesMap;
   const musicPlayingRef = useRef(settings.audio.musicPlaying);
   musicPlayingRef.current = settings.audio.musicPlaying;
 
@@ -511,7 +527,17 @@ export default function App() {
       cloudUserRef.current = u;
 
       let resolvedAdminUnlocked = false;
-      const isNextOwnerAdmin = Boolean(u?.emailVerified) && isAuthorizedAdminEmail(u?.email ?? null);
+      const isNextOwnerAdmin = u
+        ? await verifyOwnerAdminAccess(u.uid, Boolean(u.emailVerified))
+        : false;
+      if (!active || (u ? cloudUserRef.current?.uid !== u.uid : cloudUserRef.current !== null)) {
+        return;
+      }
+      if (!u) {
+        clearAdminAccessCache();
+      }
+      isOwnerAdminRef.current = isNextOwnerAdmin;
+      setIsOwnerAdmin(isNextOwnerAdmin);
       const localGranted = !isNextOwnerAdmin && u ? false : isLocalGrantedAdminName(localProfileRef.current.displayName);
       const willBeAdmin = isNextOwnerAdmin || (Boolean(u) && localGranted);
 
@@ -557,8 +583,8 @@ export default function App() {
       setAdminState((prev) => {
         const next = resolveAdminStateForUser(
           prev,
+          isNextOwnerAdmin,
           u?.email ?? null,
-          Boolean(u?.emailVerified),
           willBeAdmin,
         );
         resolvedAdminUnlocked = next.unlocked;
@@ -600,8 +626,8 @@ export default function App() {
             setAdminState((prev) => {
               const next = resolveAdminStateForUser(
                 prev,
+                isNextOwnerAdmin,
                 u?.email ?? null,
-                Boolean(u?.emailVerified),
                 effectiveGranted,
               );
               resolvedAdminUnlocked = next.unlocked;
@@ -698,7 +724,7 @@ export default function App() {
             activeTheme: activeThemeRef.current,
             adminUnlocked: resolvedAdminUnlocked,
             hyperdriverX14Unlocked: hyperdriverUnlockedRef.current,
-          });
+          }, { isOwnerAdmin: isNextOwnerAdmin });
           if (active) setCloudProfile(initial);
         }
       } catch {
@@ -863,7 +889,7 @@ export default function App() {
     engine.setGarageAutoRotate(autoRotateRef.current);
     engine.setInitialPlaytime(playtimeSecondsRef.current);
     engine.setLightSpeedAuthorized(lightSpeedAuthorizedRef.current);
-    engine.setNitroLevel(nitroLevelRef.current);
+    engine.setVehicleUpgradesMap(vehicleUpgradesMapRef.current);
     if (cloudUserRef.current) {
       void cloudUserRef.current
         .getIdToken()
@@ -1569,12 +1595,16 @@ export default function App() {
         const refreshed = auth.currentUser;
         setCloudUser(refreshed);
         cloudUserRef.current = refreshed;
-        prevAuthWasAdminRef.current = isAuthorizedAdminEmail(refreshed.email);
+        clearAdminAccessCache(refreshed.uid);
+        const verifiedOwner = await verifyOwnerAdminAccess(refreshed.uid, true);
+        isOwnerAdminRef.current = verifiedOwner;
+        setIsOwnerAdmin(verifiedOwner);
+        prevAuthWasAdminRef.current = verifiedOwner;
         setAdminState((prev) => {
           const next = resolveAdminStateForUser(
             prev,
+            verifiedOwner,
             refreshed.email ?? null,
-            true,
             isLocalGrantedAdminName(localProfileRef.current.displayName),
           );
           engineRef.current?.updateAdminState(next);
@@ -2083,8 +2113,8 @@ export default function App() {
         setAdminState((prev) => {
           const next = resolveAdminStateForUser(
             prev,
+            isOwnerAdminRef.current,
             u?.email ?? null,
-            Boolean(u?.emailVerified),
             action === 'grant',
           );
           engineRef.current?.updateAdminState(next);
@@ -2135,25 +2165,57 @@ export default function App() {
     engineRef.current?.refreshToNearestRoad();
   }, []);
 
+  const handleUpgradeVehicleStat = useCallback(
+    (stat: VehicleUpgradeStat): { ok: boolean; message: string } => {
+      const targetId = selectedVehicleId;
+      const currentMap = vehicleUpgradesMapRef.current;
+      const res = applyVehicleStatUpgrade(currentMap, targetId, stat);
+      if (!res.upgraded || res.cost === null) {
+        return { ok: false, message: 'Chỉ số này đã đạt cấp tối đa (Lv.10).' };
+      }
+      if (gold < res.cost) {
+        return { ok: false, message: `Cần ${res.cost.toLocaleString()}G để nâng cấp.` };
+      }
+      setGold((prev) => {
+        const updated = Math.max(0, prev - res.cost!);
+        saveGold(updated);
+        return updated;
+      });
+      setVehicleUpgradesMap(res.nextMap);
+      vehicleUpgradesMapRef.current = res.nextMap;
+      saveVehicleUpgradesMap(res.nextMap);
+      engineRef.current?.setVehicleUpgradesMap(res.nextMap);
+      if (stat === 'nitro') {
+        setNitroLevel(res.nextUpgrades.nitroLevel);
+        saveNitroLevel(res.nextUpgrades.nitroLevel);
+      }
+      const statLabel =
+        stat === 'speed'
+          ? 'Tốc độ'
+          : stat === 'steering'
+            ? 'Độ nhạy đánh lái'
+            : stat === 'hp'
+              ? 'HP'
+              : 'Nitro';
+      const newLv =
+        stat === 'speed'
+          ? res.nextUpgrades.speedLevel
+          : stat === 'steering'
+            ? res.nextUpgrades.steeringLevel
+            : stat === 'hp'
+              ? res.nextUpgrades.hpLevel
+              : res.nextUpgrades.nitroLevel;
+      return {
+        ok: true,
+        message: `Đã nâng cấp ${statLabel} lên Lv.${newLv} cho ${VEHICLES[targetId].name}!`,
+      };
+    },
+    [gold, selectedVehicleId],
+  );
+
   const handleUpgradeNitro = useCallback((): { ok: boolean; message: string } => {
-    if (nitroLevel >= 10) {
-      return { ok: false, message: 'Nitro đã đạt cấp tối đa (Lv.10).' };
-    }
-    const cost = 10 * Math.pow(2, nitroLevel - 1);
-    if (gold < cost) {
-      return { ok: false, message: `Cần ${cost.toLocaleString()}G để nâng cấp.` };
-    }
-    const nextLevel = nitroLevel + 1;
-    setGold((prev) => {
-      const updated = Math.max(0, prev - cost);
-      saveGold(updated);
-      return updated;
-    });
-    setNitroLevel(nextLevel);
-    saveNitroLevel(nextLevel);
-    engineRef.current?.setNitroLevel(nextLevel);
-    return { ok: true, message: `Đã nâng cấp Nitro lên Lv.${nextLevel}!` };
-  }, [gold, nitroLevel]);
+    return handleUpgradeVehicleStat('nitro');
+  }, [handleUpgradeVehicleStat]);
   const handleOpenMapModal = useCallback(() => setSubModal('map'), []);
   const handleToggleModels = useCallback(() => setModelLibraryOpen((prev) => !prev), []);
   const handleCloseModels = useCallback(() => setModelLibraryOpen(false), []);
@@ -2522,6 +2584,7 @@ export default function App() {
       const saved = await saveCloudProfile(cloudUser.uid, cloudInput, {
         allowGoldSpend: true,
         existingProfile: cloudProfile,
+        isOwnerAdmin: isOwnerAdminRef.current,
       });
       setCloudProfile(saved);
     } catch (err) {
@@ -2735,8 +2798,10 @@ export default function App() {
           onOpenShop={() => setSubModal('shop')}
           onClose={handleCloseSubModal}
           onDriveNow={handlePlay}
-          nitroLevel={nitroLevel}
+          nitroLevel={getVehicleUpgrades(vehicleUpgradesMap, selectedVehicleId).nitroLevel}
+          vehicleUpgrades={getVehicleUpgrades(vehicleUpgradesMap, selectedVehicleId)}
           onUpgradeNitro={handleUpgradeNitro}
+          onUpgradeVehicleStat={handleUpgradeVehicleStat}
         />
       )}
 
@@ -2995,7 +3060,7 @@ export default function App() {
       {!showIntro && !showStartupAuth && needsPasswordSetup && cloudUser?.email && (
         <PasswordSetupModal
           email={cloudUser.email}
-          isAdminEmail={isAuthorizedAdminEmail(cloudUser.email)}
+          isAdminEmail={isOwnerAdmin}
           onSetPassword={(pw) => handleSetAccountPassword(pw)}
           onSignOut={handleSignOutGoogle}
           onComplete={() => setPasswordLinkedUid(cloudUser.uid)}

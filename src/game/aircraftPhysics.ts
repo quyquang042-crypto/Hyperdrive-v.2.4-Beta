@@ -49,6 +49,9 @@ export interface AircraftStepOptions {
   modeMaxSpeedKmh?: number | null;
   shopSpeedBonusKmh?: number;
   shopHpBonus?: number;
+  speedUpgradePct?: number;
+  steeringUpgradePct?: number;
+  hpUpgradePct?: number;
 }
 
 export function createInitialAircraftRuntime(): AircraftRuntimeState {
@@ -154,6 +157,9 @@ export function stepAircraftPhysics(
   const isNasaX43 = opts.spec.id === 'nasa_x43';
   const shopBonusKmh = opts.adminEnabled || isNasaX43 ? 0 : (opts.shopSpeedBonusKmh ?? 0);
   const shopBonusHp = opts.adminEnabled ? 0 : (opts.shopHpBonus ?? 0);
+  const speedUpgradePct = opts.adminEnabled ? 0 : Math.max(0, Math.min(100, opts.speedUpgradePct ?? 0));
+  const hpUpgradePct = opts.adminEnabled ? 0 : Math.max(0, Math.min(100, opts.hpUpgradePct ?? 0));
+  const steeringUpgradePct = Math.max(0, Math.min(100, opts.steeringUpgradePct ?? 0));
 
   let effectiveMaxSpeedKmh = opts.adminEnabled
     ? getEffectiveMaxSpeedKmh(
@@ -163,8 +169,8 @@ export function stepAircraftPhysics(
         opts.spec.id,
       )
     : isNasaX43
-      ? NASA_X43_MAX_SPEED_KMH
-      : opts.spec.maxSpeedKmh + shopBonusKmh;
+      ? NASA_X43_MAX_SPEED_KMH * (1 + speedUpgradePct / 100)
+      : opts.spec.maxSpeedKmh * (1 + speedUpgradePct / 100) + shopBonusKmh;
 
   if (
     typeof opts.lockedMaxSpeedKmh === 'number' &&
@@ -184,7 +190,7 @@ export function stepAircraftPhysics(
   const maxSpeedMs = Math.max(10, effectiveMaxSpeedKmh / 3.6);
 
   let effectiveHp = getEffectiveHorsepower(
-    opts.spec.horsepower + shopBonusHp,
+    opts.spec.horsepower * (1 + hpUpgradePct / 100) + shopBonusHp,
     opts.adminEnabled,
     Boolean(opts.powerBoosted),
     opts.adminSpeedTier ?? 'admin',
@@ -237,7 +243,7 @@ export function stepAircraftPhysics(
   const fwdZ = -cosH;
 
   // Steering & Banking Attitude
-  const sensScale = Math.max(0.45, Math.min(2.2, opts.steeringSensitivity / 10));
+  const sensScale = Math.max(0.45, Math.min(3.2, (opts.steeringSensitivity / 10) * (1 + steeringUpgradePct / 100)));
   const rollCmd = stickX;
   const yawCmd = Math.max(-1, Math.min(1, opts.inputs.yawInput));
 

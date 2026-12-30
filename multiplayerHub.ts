@@ -4,7 +4,6 @@ import path from 'node:path';
 import type express from 'express';
 import type http from 'node:http';
 import { WebSocket, WebSocketServer } from 'ws';
-import { AUTHORIZED_ADMIN_EMAILS } from './src/game/adminSystem.ts';
 import { sanitizeAvatarDataUrl } from './src/game/avatarEditor.ts';
 import {
   ONLINE_NETWORK_LABEL,
@@ -161,18 +160,39 @@ function safeSpaceCoordsKm(value: unknown): [number, number, number] | undefined
   return [x, y, z];
 }
 
-let cachedFirebaseApiKey: string | null = null;
-function loadFirebaseApiKey(): string | null {
-  if (cachedFirebaseApiKey !== null) return cachedFirebaseApiKey || null;
+interface FirebaseAppletConfigLite {
+  apiKey: string;
+  projectId: string;
+  firestoreDatabaseId: string;
+}
+
+let cachedFirebaseCfg: FirebaseAppletConfigLite | null | undefined;
+function loadFirebaseConfig(): FirebaseAppletConfigLite | null {
+  if (cachedFirebaseCfg !== undefined) return cachedFirebaseCfg;
   try {
     const cfgPath = path.resolve(process.cwd(), 'firebase-applet-config.json');
     const raw = fs.readFileSync(cfgPath, 'utf8');
-    const parsed = JSON.parse(raw) as { apiKey?: string };
-    cachedFirebaseApiKey = typeof parsed.apiKey === 'string' ? parsed.apiKey : '';
+    const parsed = JSON.parse(raw) as Partial<FirebaseAppletConfigLite>;
+    if (
+      typeof parsed.apiKey === 'string' &&
+      parsed.apiKey &&
+      typeof parsed.projectId === 'string' &&
+      parsed.projectId &&
+      typeof parsed.firestoreDatabaseId === 'string' &&
+      parsed.firestoreDatabaseId
+    ) {
+      cachedFirebaseCfg = {
+        apiKey: parsed.apiKey,
+        projectId: parsed.projectId,
+        firestoreDatabaseId: parsed.firestoreDatabaseId,
+      };
+    } else {
+      cachedFirebaseCfg = null;
+    }
   } catch {
-    cachedFirebaseApiKey = '';
+    cachedFirebaseCfg = null;
   }
-  return cachedFirebaseApiKey || null;
+  return cachedFirebaseCfg;
 }
 
 export type AdminTokenVerifier = (
@@ -191,11 +211,11 @@ export async function defaultVerifyAdminToken(
   if (cached && cached.expMs > Date.now()) {
     return { ok: cached.ok, email: cached.email };
   }
-  const apiKey = loadFirebaseApiKey();
-  if (!apiKey) return { ok: false };
+  const cfg = loadFirebaseConfig();
+  if (!cfg) return { ok: false };
   try {
     const res = await fetch(
-      `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(apiKey)}`,
+      `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(cfg.apiKey)}`,
       {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -205,15 +225,40 @@ export async function defaultVerifyAdminToken(
     );
     if (!res.ok) return { ok: false };
     const data = (await res.json()) as {
-      users?: Array<{ email?: string; emailVerified?: boolean; disabled?: boolean }>;
+      users?: Array<{
+        localId?: string;
+        email?: string;
+        emailVerified?: boolean;
+        disabled?: boolean;
+      }>;
     };
     const user = data.users?.[0];
+    const uid = typeof user?.localId === 'string' ? user.localId.trim() : '';
     const email = typeof user?.email === 'string' ? user.email.trim().toLowerCase() : '';
-    const isAdmin =
-      Boolean(user?.emailVerified) &&
-      !user?.disabled &&
-      (AUTHORIZED_ADMIN_EMAILS as readonly string[]).includes(email);
-    adminTokenCache.set(hash, { ok: isAdmin, email: isAdmin ? email : undefined, expMs: Date.now() + 60_000 });
+    if (!uid || !/^[a-zA-Z0-9_-]{3,80}$/.test(uid) || !user?.emailVerified || user?.disabled) {
+      adminTokenCache.set(hash, { ok: false, expMs: Date.now() + 60_000 });
+      return { ok: false };
+    }
+
+    // Verify admin privilege against Firestore Security Rules (/adminAccess/{uid})
+    // HTTP 200 or 404 means rules granted read access; HTTP 403 means non-admin.
+    const ruleProbeUrl =
+      `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(cfg.projectId)}` +
+      `/databases/${encodeURIComponent(cfg.firestoreDatabaseId)}` +
+      `/documents/adminAccess/${encodeURIComponent(uid)}`;
+    const probeRes = await fetch(ruleProbeUrl, {
+      method: 'GET',
+      headers: { Authorization: `Bearer ${token}` },
+      signal: AbortSignal.timeout(6000),
+    });
+    const isAdmin = probeRes.status === 200 || probeRes.status === 404;
+    if (isAdmin || probeRes.status === 403) {
+      adminTokenCache.set(hash, {
+        ok: isAdmin,
+        email: isAdmin ? email : undefined,
+        expMs: Date.now() + 60_000,
+      });
+    }
     return { ok: isAdmin, email: isAdmin ? email : undefined };
   } catch {
     return { ok: false };

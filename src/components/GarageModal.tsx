@@ -1,6 +1,14 @@
 import React from 'react';
-import { Camera, Check, Coins, DoorOpen, Eye, EyeOff, Flame, Lock, RotateCw, ShoppingBag, Sparkles, X } from 'lucide-react';
+import { Camera, Check, Coins, DoorOpen, Eye, EyeOff, Flame, Gauge, Lock, Navigation, RotateCw, ShoppingBag, Sparkles, X, Zap } from 'lucide-react';
 import { getNitroLevelStats, MAX_NITRO_LEVEL } from '../game/nitroSystem';
+import {
+  createDefaultVehicleUpgrades,
+  getStatUpgradeBonusPct,
+  getUpgradeCostGold,
+  MAX_STAT_UPGRADE_LEVEL,
+  VehicleUpgrades,
+  VehicleUpgradeStat,
+} from '../game/vehicleUpgrades';
 import { SHOP_ITEMS } from '../game/shopData';
 import {
   EquippedAccessoryId,
@@ -43,7 +51,9 @@ interface GarageModalProps {
   onClose: () => void;
   onDriveNow: () => void;
   nitroLevel?: number;
+  vehicleUpgrades?: VehicleUpgrades;
   onUpgradeNitro?: () => { ok: boolean; message: string };
+  onUpgradeVehicleStat?: (stat: VehicleUpgradeStat) => { ok: boolean; message: string };
 }
 
 const FINISHES: { id: PaintFinish; label: string }[] = [
@@ -111,15 +121,22 @@ export const GarageModal: React.FC<GarageModalProps> = ({
   onClose,
   onDriveNow,
   nitroLevel = 1,
+  vehicleUpgrades,
   onUpgradeNitro,
+  onUpgradeVehicleStat,
 }) => {
-  const [tab, setTab] = React.useState<'vehicles' | 'paint' | 'aero' | 'stance'>('vehicles');
+  const [tab, setTab] = React.useState<'vehicles' | 'upgrades' | 'paint' | 'aero' | 'stance'>('vehicles');
   const [buyFeedback, setBuyFeedback] = React.useState<{ ok: boolean; message: string } | null>(null);
-  const [nitroFeedback, setNitroFeedback] = React.useState<{ ok: boolean; message: string } | null>(null);
+  const [upgradeFeedback, setUpgradeFeedback] = React.useState<{ ok: boolean; message: string } | null>(null);
   const [panoramicView, setPanoramicView] = React.useState(false);
-  const nitroStats = getNitroLevelStats(nitroLevel);
+  const activeUpgrades = vehicleUpgrades ?? {
+    ...createDefaultVehicleUpgrades(),
+    nitroLevel,
+  };
+  const nitroStats = getNitroLevelStats(activeUpgrades.nitroLevel);
   React.useEffect(() => {
     setBuyFeedback(null);
+    setUpgradeFeedback(null);
   }, [selectedVehicleId]);
 
   const visibleVehicles = React.useMemo(
@@ -419,6 +436,7 @@ export const GarageModal: React.FC<GarageModalProps> = ({
             {(
               [
                 ['vehicles', `Fleet (${GARAGE_VEHICLES.length})`],
+                ['upgrades', 'Upgrades'],
                 ['paint', 'Sơn, Đèn & Tem'],
                 ['aero', 'Mâm, Cánh gió & Kính'],
                 ['stance', 'Neon, Pô & Gầm'],
@@ -902,55 +920,162 @@ export const GarageModal: React.FC<GarageModalProps> = ({
           </div>
         )}
 
-        {/* Nitro Upgrade System (Lv 1..10, 10G doubling each level) */}
-        {onUpgradeNitro && (
-          <div
-            data-testid="garage-nitro-upgrade-card"
-            className="mt-2 pt-2 border-t border-zinc-800/90 flex flex-wrap items-center justify-between gap-2 text-xs"
-          >
-            <div className="flex items-center gap-2 min-w-0">
-              <span className="w-7 h-7 rounded-lg bg-cyan-500/15 border border-cyan-400/45 flex items-center justify-center shrink-0">
-                <Flame className="w-4 h-4 text-cyan-300" />
-              </span>
-              <div className="min-w-0 leading-tight">
-                <div className="font-bold text-white flex items-center gap-1.5">
-                  <span>Nitro Boost</span>
-                  <span className="px-1.5 py-0.5 rounded bg-cyan-500/20 border border-cyan-400/40 text-cyan-300 font-mono-tabular text-[10px]">
-                    Lv.{nitroStats.level}/{MAX_NITRO_LEVEL}
-                  </span>
-                </div>
-                <div className="text-[10px] text-zinc-300 font-mono-tabular">
-                  {nitroStats.maxEnergy.toLocaleString()} E · {nitroStats.durationSec}s · +{nitroStats.speedBoostPct}% SPD &amp; HP
-                </div>
+        {tab === 'upgrades' && (
+          <div data-testid="garage-upgrades-panel" className="space-y-2.5 max-h-[38vh] overflow-y-auto custom-scroll pr-0.5 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-2 rounded-lg bg-zinc-900/90 border border-cyan-500/35">
+              <div className="flex items-center gap-2 text-cyan-200 font-semibold">
+                <Zap className="w-4 h-4 text-cyan-300 shrink-0" />
+                <span>
+                  Nâng cấp riêng cho <strong className="text-white">{activeSpec.name}</strong>
+                </span>
               </div>
+              <span className="text-[10.5px] text-zinc-400">
+                Mỗi xe nâng cấp độc lập — không dùng chung với xe khác
+              </span>
             </div>
 
-            <div className="flex items-center gap-2">
-              {nitroFeedback && (
-                <span className={`text-[10px] font-semibold ${nitroFeedback.ok ? 'text-emerald-400' : 'text-rose-400'}`}>
-                  {nitroFeedback.message}
-                </span>
-              )}
-              {nitroStats.nextUpgradeCostGold !== null ? (
-                <button
-                  type="button"
-                  data-testid="garage-upgrade-nitro-btn"
-                  disabled={gold < nitroStats.nextUpgradeCostGold}
-                  onClick={() => {
-                    const res = onUpgradeNitro();
-                    setNitroFeedback(res);
-                    window.setTimeout(() => setNitroFeedback(null), 2200);
-                  }}
-                  className="px-3 py-1.5 rounded-lg bg-gradient-to-r from-cyan-400 to-sky-500 hover:brightness-110 disabled:opacity-45 text-zinc-950 font-display font-extrabold text-[11px] flex items-center gap-1 cursor-pointer whitespace-nowrap"
-                >
-                  <Coins className="w-3.5 h-3.5" />
-                  <span>Nâng cấp ({nitroStats.nextUpgradeCostGold.toLocaleString()}G)</span>
-                </button>
-              ) : (
-                <span className="px-2.5 py-1 rounded-lg bg-emerald-500/20 border border-emerald-400/50 text-emerald-300 font-bold text-[10.5px]">
-                  MAX Lv.10
-                </span>
-              )}
+            {upgradeFeedback && (
+              <div
+                data-testid="garage-upgrade-feedback"
+                className={`px-3 py-1.5 rounded-lg border text-[11px] font-semibold ${
+                  upgradeFeedback.ok
+                    ? 'bg-emerald-500/15 border-emerald-400/60 text-emerald-200'
+                    : 'bg-rose-500/15 border-rose-400/60 text-rose-200'
+                }`}
+              >
+                {upgradeFeedback.message}
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {([
+                {
+                  stat: 'speed' as const,
+                  title: 'Tốc độ (Speed)',
+                  level: activeUpgrades.speedLevel,
+                  maxLevel: MAX_STAT_UPGRADE_LEVEL,
+                  bonusText: `+${getStatUpgradeBonusPct(activeUpgrades.speedLevel)}% (Max +100%)`,
+                  detailText: `${Math.round(activeSpec.maxSpeedKmh * (1 + getStatUpgradeBonusPct(activeUpgrades.speedLevel) / 100)).toLocaleString()} km/h`,
+                  accentBorder: 'border-sky-500/45',
+                  accentBar: 'bg-sky-400',
+                  accentText: 'text-sky-300',
+                  iconBg: 'bg-sky-500/15 border-sky-400/40',
+                  icon: <Gauge className="w-4 h-4 text-sky-300" />,
+                },
+                {
+                  stat: 'steering' as const,
+                  title: 'Độ nhạy đánh lái',
+                  level: activeUpgrades.steeringLevel,
+                  maxLevel: MAX_STAT_UPGRADE_LEVEL,
+                  bonusText: `+${getStatUpgradeBonusPct(activeUpgrades.steeringLevel)}% (Max +100%)`,
+                  detailText: 'Vô lăng gắt & nhạy hơn, giữ cân bằng',
+                  accentBorder: 'border-violet-500/45',
+                  accentBar: 'bg-violet-400',
+                  accentText: 'text-violet-300',
+                  iconBg: 'bg-violet-500/15 border-violet-400/40',
+                  icon: <Navigation className="w-4 h-4 text-violet-300" />,
+                },
+                {
+                  stat: 'hp' as const,
+                  title: 'HP (Mã lực)',
+                  level: activeUpgrades.hpLevel,
+                  maxLevel: MAX_STAT_UPGRADE_LEVEL,
+                  bonusText: `+${getStatUpgradeBonusPct(activeUpgrades.hpLevel)}% (Max +100%)`,
+                  detailText: `${Math.round(activeSpec.horsepower * (1 + getStatUpgradeBonusPct(activeUpgrades.hpLevel) / 100)).toLocaleString()} HP`,
+                  accentBorder: 'border-amber-500/45',
+                  accentBar: 'bg-amber-400',
+                  accentText: 'text-amber-300',
+                  iconBg: 'bg-amber-500/15 border-amber-400/40',
+                  icon: <Zap className="w-4 h-4 text-amber-300" />,
+                },
+                {
+                  stat: 'nitro' as const,
+                  title: 'Nitro Boost',
+                  level: activeUpgrades.nitroLevel,
+                  maxLevel: MAX_NITRO_LEVEL,
+                  bonusText: `+${nitroStats.speedBoostPct}% SPD & HP`,
+                  detailText: `${nitroStats.maxEnergy.toLocaleString()} E · ${nitroStats.durationSec}s`,
+                  accentBorder: 'border-cyan-500/45',
+                  accentBar: 'bg-cyan-400',
+                  accentText: 'text-cyan-300',
+                  iconBg: 'bg-cyan-500/15 border-cyan-400/40',
+                  icon: <Flame className="w-4 h-4 text-cyan-300" />,
+                },
+              ]).map((row) => {
+                const cost = getUpgradeCostGold(activeUpgrades, row.stat);
+                const isMax = cost === null;
+                const fillPct = Math.round((row.level / row.maxLevel) * 100);
+                const canAfford = cost !== null && gold >= cost;
+                const handleClick = () => {
+                  const res =
+                    row.stat === 'nitro' && !onUpgradeVehicleStat && onUpgradeNitro
+                      ? onUpgradeNitro()
+                      : onUpgradeVehicleStat
+                        ? onUpgradeVehicleStat(row.stat)
+                        : { ok: false, message: 'Không thể nâng cấp lúc này.' };
+                  setUpgradeFeedback(res);
+                  window.setTimeout(() => setUpgradeFeedback(null), 2400);
+                };
+
+                return (
+                  <div
+                    key={row.stat}
+                    data-testid={`garage-upgrade-card-${row.stat}`}
+                    className={`p-2.5 rounded-xl bg-zinc-900/95 border ${row.accentBorder} flex flex-col gap-2`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className={`w-8 h-8 rounded-lg border flex items-center justify-center shrink-0 ${row.iconBg}`}>
+                          {row.icon}
+                        </span>
+                        <div className="min-w-0 leading-tight">
+                          <div className="font-bold text-white flex items-center gap-1.5">
+                            <span className="truncate">{row.title}</span>
+                            <span className={`px-1.5 py-0.5 rounded bg-zinc-950 border border-white/10 font-mono-tabular text-[10px] ${row.accentText}`}>
+                              Lv.{row.level}/{row.maxLevel}
+                            </span>
+                          </div>
+                          <div className={`text-[10.5px] font-mono-tabular font-semibold mt-0.5 ${row.accentText}`}>
+                            {row.bonusText}
+                          </div>
+                          <div className="text-[10px] text-zinc-400 font-mono-tabular truncate">
+                            {row.detailText}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="h-1.5 w-full rounded-full bg-zinc-950 overflow-hidden border border-white/5">
+                      <div
+                        className={`h-full transition-all duration-200 ${row.accentBar}`}
+                        style={{ width: `${fillPct}%` }}
+                      />
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[10px] text-zinc-400 font-mono-tabular">
+                        {isMax ? 'Đã đạt cấp tối đa' : `Cấp kế: Lv.${row.level + 1}`}
+                      </span>
+                      {!isMax ? (
+                        <button
+                          type="button"
+                          data-testid={`garage-upgrade-btn-${row.stat}`}
+                          disabled={!canAfford}
+                          onClick={handleClick}
+                          className="px-2.5 py-1 rounded-lg bg-gradient-to-r from-amber-400 to-cyan-400 hover:brightness-110 disabled:opacity-40 disabled:cursor-not-allowed text-zinc-950 font-display font-extrabold text-[10.5px] flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                        >
+                          <Coins className="w-3 h-3" />
+                          <span>{cost.toLocaleString()}G</span>
+                        </button>
+                      ) : (
+                        <span className="px-2 py-0.5 rounded bg-emerald-500/20 border border-emerald-400/50 text-emerald-300 font-bold text-[10px]">
+                          MAX
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           </div>
         )}

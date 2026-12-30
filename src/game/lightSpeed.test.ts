@@ -284,7 +284,7 @@ test('Admin /admin lightspeed command parsing & strict server-side authorization
   const hub = attachMultiplayerHub(app, server, {
     verifyAdminToken: async (token) => {
       if (token === 'valid-admin-token-0123456789abcdef') {
-        return { ok: true, email: 'quyquang042@gmail.com' };
+        return { ok: true, email: 'owner@example.com' };
       }
       return { ok: false };
     },

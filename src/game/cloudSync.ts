@@ -887,6 +887,55 @@ async function withFirestoreTimeout<T>(promise: Promise<T>, label: string, ms = 
   }
 }
 
+const ADMIN_ACCESS_CACHE_TTL_MS = 60_000;
+const adminAccessCache = new Map<string, { allowed: boolean; expMs: number }>();
+
+export function clearAdminAccessCache(uid?: string): void {
+  if (uid) {
+    adminAccessCache.delete(uid);
+  } else {
+    adminAccessCache.clear();
+  }
+}
+
+export async function verifyOwnerAdminAccess(
+  uid: string,
+  emailVerified = false,
+): Promise<boolean> {
+  const cleanUid = (uid ?? '').trim();
+  if (!cleanUid || !emailVerified || !/^[a-zA-Z0-9_-]{3,80}$/.test(cleanUid)) {
+    return false;
+  }
+  const cached = adminAccessCache.get(cleanUid);
+  if (cached && cached.expMs > Date.now()) {
+    return cached.allowed;
+  }
+  try {
+    await withFirestoreTimeout(
+      getDoc(doc(db, 'adminAccess', cleanUid)),
+      'verifyOwnerAdminAccess',
+      6000,
+    );
+    adminAccessCache.set(cleanUid, {
+      allowed: true,
+      expMs: Date.now() + ADMIN_ACCESS_CACHE_TTL_MS,
+    });
+    return true;
+  } catch (err) {
+    const code =
+      typeof err === 'object' && err !== null && 'code' in err
+        ? String((err as { code?: unknown }).code ?? '')
+        : '';
+    if (code === 'permission-denied') {
+      adminAccessCache.set(cleanUid, {
+        allowed: false,
+        expMs: Date.now() + ADMIN_ACCESS_CACHE_TTL_MS,
+      });
+    }
+    return false;
+  }
+}
+
 export async function loadCloudProfile(uid: string): Promise<CloudUserProfileData | null> {
   const path = `users/${uid}`;
   try {
@@ -901,7 +950,11 @@ export async function loadCloudProfile(uid: string): Promise<CloudUserProfileDat
 export async function saveCloudProfile(
   uid: string,
   input: UserProfilePayloadInput,
-  options?: { allowGoldSpend?: boolean; existingProfile?: CloudUserProfileData | null },
+  options?: {
+    allowGoldSpend?: boolean;
+    existingProfile?: CloudUserProfileData | null;
+    isOwnerAdmin?: boolean;
+  },
 ): Promise<CloudUserProfileData> {
   const path = `users/${uid}`;
   const docRef = doc(db, 'users', uid);
@@ -949,9 +1002,12 @@ export async function saveCloudProfile(
       auth.currentUser && auth.currentUser.uid === uid
         ? Boolean(auth.currentUser.emailVerified)
         : Boolean(input.emailVerified ?? existingData?.emailVerified);
+    const resolvedOwnerAdmin =
+      typeof options?.isOwnerAdmin === 'boolean'
+        ? options.isOwnerAdmin && resolvedEmailVerified
+        : await verifyOwnerAdminAccess(uid, resolvedEmailVerified);
     const resolvedNumericId = resolveNumericPlayerId(
-      sanitized.email || sanitizeEmail(existingData?.email),
-      resolvedEmailVerified,
+      resolvedOwnerAdmin,
       input.numericId || existingData?.numericId,
     );
 

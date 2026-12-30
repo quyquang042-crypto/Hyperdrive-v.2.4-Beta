@@ -66,6 +66,9 @@ export interface PhysicsStepOptions {
   gravityScale?: number | null;
   godMode?: boolean;
   nitroLevel?: number;
+  speedUpgradePct?: number; // 0..100 per-vehicle Garage upgrade
+  steeringUpgradePct?: number; // 0..100 per-vehicle Garage upgrade
+  hpUpgradePct?: number; // 0..100 per-vehicle Garage upgrade
 }
 
 export function calculateSpeedMs(vx: number, vz: number): number {
@@ -165,6 +168,9 @@ export function stepVehiclePhysics(
   const superHumanHpStacks = Math.max(1, opts.superHumanHpStacks ?? 1);
   const shopSpeedBonusKmh = Math.max(0, opts.shopSpeedBonusKmh ?? 0);
   const shopHpBonus = Math.max(0, opts.shopHpBonus ?? 0);
+  const speedUpgradePct = Math.max(0, Math.min(100, opts.speedUpgradePct ?? 0));
+  const steeringUpgradePct = Math.max(0, Math.min(100, opts.steeringUpgradePct ?? 0));
+  const hpUpgradePct = Math.max(0, Math.min(100, opts.hpUpgradePct ?? 0));
   const lockedHpVal =
     opts.lockedHp !== null && opts.lockedHp !== undefined && Number.isFinite(opts.lockedHp) && opts.lockedHp > 0
       ? opts.lockedHp
@@ -196,8 +202,12 @@ export function stepVehiclePhysics(
   }
 
   const baseMaxSpeedKmh = getEffectiveMaxSpeedKmh(spec.maxSpeedKmh, adminEnabled, adminTier, spec.id);
+  const upgradedBaseMaxSpeedKmh =
+    isLightning || adminEnabled
+      ? baseMaxSpeedKmh
+      : baseMaxSpeedKmh * (1 + speedUpgradePct / 100);
   const naturalMaxSpeedKmh =
-    isLightning || adminEnabled ? baseMaxSpeedKmh : baseMaxSpeedKmh + shopSpeedBonusKmh;
+    isLightning || adminEnabled ? baseMaxSpeedKmh : upgradedBaseMaxSpeedKmh + shopSpeedBonusKmh;
   const lockedMaxSpeedVal =
     opts.lockedMaxSpeedKmh !== null &&
     opts.lockedMaxSpeedKmh !== undefined &&
@@ -218,7 +228,6 @@ export function stepVehiclePhysics(
   const preNitroActive =
     !(inputs.reverse && inputs.brake) &&
     Boolean(inputs.nitro || (spec.id === 'ssc_thrust' && inputs.rocketBoost) || sfActive) &&
-    (inputs.accelerate || (spec.id === 'ssc_thrust' && inputs.rocketBoost) || sfActive) &&
     (adminEnabled || isHuman || isSpeedster || state.nitroEnergy > 1);
   const nitroBoostActiveMult = preNitroActive ? nitroStats.speedMultiplier : 1.0;
 
@@ -235,7 +244,9 @@ export function stepVehiclePhysics(
     superHumanHpStacks,
     spec.id,
   );
-  const naturalHp = (baseActiveHp + shopHpBonus) * (preNitroActive ? nitroStats.hpMultiplier : 1.0);
+  const naturalHp =
+    (baseActiveHp * (1 + hpUpgradePct / 100) + shopHpBonus) *
+    (preNitroActive ? nitroStats.hpMultiplier : 1.0);
   const activeHp = lockedHpVal !== null ? lockedHpVal : naturalHp;
   const hpAccelScale = Math.max(
     0.25,
@@ -283,10 +294,13 @@ export function stepVehiclePhysics(
   let airRollRate = isHuman ? 0 : extremePhysics ? (state.airRollRate ?? 0) : 0;
   let maxCollisionImpulse = 0;
 
-  // Simultaneous Reverse + Brake -> guaranteed 1.0s full stop for any vehicle
+  // Simultaneous Reverse + Brake -> guaranteed instant full stop (< 0.5s, exact zero by 0.36s)
+  const EMERGENCY_STOP_DURATION = 0.36;
   const emergencyStopActive = Boolean(inputs.reverse && inputs.brake);
   const prevStopTimer = state.emergencyStopTimer ?? 0;
-  const nextStopTimer = emergencyStopActive ? Math.min(1.0, prevStopTimer + dt) : 0;
+  const nextStopTimer = emergencyStopActive
+    ? Math.min(EMERGENCY_STOP_DURATION, prevStopTimer + dt)
+    : 0;
   let jumpCooldown = Math.max(0, (state.airborneJumpCooldown ?? 0) - dt);
 
   const cruiseActive =
@@ -301,22 +315,22 @@ export function stepVehiclePhysics(
     : 0;
   const cruiseTargetMs = kmhToMs(clampedCruiseKmh);
 
+  const handbrake = Boolean(inputs.handbrake);
+  const driftHeld = Boolean(inputs.drift || handbrake);
+  const isSscThrust = spec.id === 'ssc_thrust';
+  const rocketBoostRequested = Boolean(isSscThrust && !emergencyStopActive && inputs.rocketBoost);
+  const nitroRequested = !emergencyStopActive && (inputs.nitro || rocketBoostRequested || sfActive);
+  const canFreeSteerAir = adminEnabled || isHuman || isSpeedster;
+  const nitroActive = nitroRequested && (canFreeSteerAir || rocketBoostRequested || nitroEnergy > 1);
   const throttleInput = emergencyStopActive
     ? 0
-    : inputs.accelerate
+    : inputs.accelerate || nitroActive
       ? 1
       : cruiseActive && cruiseTargetMs > 0.5
         ? 0.65
         : 0;
   const brakeInput = inputs.brake ? 1 : 0;
   const reverseInput = emergencyStopActive ? 0 : inputs.reverse ? 1 : 0;
-  const handbrake = Boolean(inputs.handbrake);
-  const driftHeld = Boolean(inputs.drift || handbrake);
-  const isSscThrust = spec.id === 'ssc_thrust';
-  const rocketBoostRequested = Boolean(isSscThrust && !emergencyStopActive && inputs.rocketBoost);
-  const nitroRequested = !emergencyStopActive && (inputs.nitro || rocketBoostRequested || sfActive) && (throttleInput > 0 || rocketBoostRequested || sfActive);
-  const canFreeSteerAir = adminEnabled || isHuman || isSpeedster;
-  const nitroActive = nitroRequested && (canFreeSteerAir || rocketBoostRequested || nitroEnergy > 1);
 
   if (nitroActive && !canFreeSteerAir) {
     // Exact drain: 1000..10000 energy drained at 100/s => 10s..100s duration
@@ -335,6 +349,7 @@ export function stepVehiclePhysics(
     speedMs: currentSpeed,
     steerResponse: spec.steerResponse,
     userSensitivity: opts.steeringSensitivity,
+    steeringUpgradePct,
     adminEnabled: adminEnabled || isHuman || isSpeedster,
     dt,
   });
@@ -403,15 +418,18 @@ export function stepVehiclePhysics(
     const speedRatioNormal = Math.min(1, Math.abs(forwardSpeed) / Math.max(1, maxSpeedMs));
 
     if (emergencyStopActive) {
-      // Smoothly bring forward & lateral velocity to exact zero within 1.0s
+      // Bring forward, lateral & angular velocity to exact zero within < 0.5s (0.36s target)
       const stepProgress = prevStopTimer + ((step + 1) / substeps) * dt;
-      const timeRem = Math.max(0.02, 1.0 - stepProgress);
-      const dampPerSec = 5.5 / timeRem;
+      const timeRem = Math.max(0.015, EMERGENCY_STOP_DURATION - stepProgress);
+      const dampPerSec = 9.0 / timeRem;
       const dampFactor = Math.max(0, Math.exp(-dampPerSec * subDt));
       forwardSpeed *= dampFactor;
       lateralSpeed *= dampFactor;
       angularVelocity *= dampFactor;
-      if (stepProgress >= 0.96 || (Math.abs(forwardSpeed) < 0.15 && Math.abs(lateralSpeed) < 0.15)) {
+      if (
+        stepProgress >= EMERGENCY_STOP_DURATION - 0.03 ||
+        (Math.abs(forwardSpeed) < 0.2 && Math.abs(lateralSpeed) < 0.2)
+      ) {
         forwardSpeed = 0;
         lateralSpeed = 0;
         angularVelocity = 0;
@@ -453,7 +471,7 @@ export function stepVehiclePhysics(
                 ? spec.brakeDecel * 180
                 : spec.brakeDecel * 1.6;
         accel += Math.max(-maxCruiseDecel, Math.min(maxCruiseAccel, err * gain)) * Math.max(0.05, wheelTractionMult);
-      } else if ((inputs.accelerate || rocketBoostRequested || sfActive) && (grounded || adminEnabled || isHuman || isSpeedster || isSscThrust)) {
+      } else if ((inputs.accelerate || nitroActive || rocketBoostRequested || sfActive) && (grounded || adminEnabled || isHuman || isSpeedster || isSscThrust)) {
         const hpBoostScale =
           (powerBoosted ? (isAdminSSS ? 2.0 : isAdminS ? 1.85 : 1.48) : 1.0) *
           hpAccelScale *
@@ -591,12 +609,16 @@ export function stepVehiclePhysics(
     const rawYawRate =
       (forwardSpeed / spec.wheelBase) *
       Math.tan(steerAngle) *
-      (driftHeld ? 1.48 : 0.78);
-    const maxYawRate = adminEnabled ? (absFwd > 50000 ? 0.28 : 0.95) : 1.75;
+      (driftHeld ? 1.98 : 0.78);
+    const maxYawRate = adminEnabled
+      ? (absFwd > 50000 ? 0.32 : driftHeld ? 1.38 : 0.95)
+      : driftHeld
+        ? 2.48
+        : 1.75;
     const desiredYawRate = Math.max(-maxYawRate, Math.min(maxYawRate, rawYawRate));
 
     const airControlMult = grounded ? 1.0 : 0.12;
-    const yawResponse = (driftHeld ? 8.2 : 9.0) * effectiveGrip * airControlMult;
+    const yawResponse = (driftHeld ? 12.8 : 9.2) * effectiveGrip * airControlMult;
     angularVelocity +=
       (desiredYawRate * lowSpeedAuthority - angularVelocity) *
       Math.min(1, yawResponse * subDt);
@@ -604,12 +626,12 @@ export function stepVehiclePhysics(
 
     const lateralGripCoeff =
       (driftHeld
-        ? 1.95 / spec.driftSlipFactor
+        ? 1.28 / spec.driftSlipFactor
         : (opts.drivingAssist ? 11.5 : 8.5) * effectiveGrip * downforceGripBonus) *
       (grounded ? 1.0 : 0.08);
 
     const turnCentrifugal =
-      (driftHeld ? 0.52 : 0.11 * spec.driftSlipFactor) *
+      (driftHeld ? 0.88 : 0.11 * spec.driftSlipFactor) *
       angularVelocity *
       absFwd *
       0.16 *

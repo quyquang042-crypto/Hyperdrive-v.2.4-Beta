@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
-import { Check, Coins, Gauge, Palette, Rocket, ShoppingBag, Wrench, X, Zap } from 'lucide-react';
+import { Check, Coins, Palette, Rocket, ShoppingBag, Wrench, X } from 'lucide-react';
 import {
-  computeShopUpgradeBonuses,
   GOLD_PER_KM,
   SHOP_ITEMS,
   ShopItem,
@@ -43,7 +42,6 @@ export const ShopModal: React.FC<ShopModalProps> = ({
 }) => {
   const [tab, setTab] = useState<
     | 'vehicle'
-    | 'upgrade'
     | 'accessory'
     | 'theme'
     | 'wrap'
@@ -59,11 +57,6 @@ export const ShopModal: React.FC<ShopModalProps> = ({
   const [notice, setNotice] = useState<{ ok: boolean; message: string } | null>(null);
 
   const visibleItems = SHOP_ITEMS.filter((item) => item.category === tab);
-  const upgradeTotals = computeShopUpgradeBonuses(ownedItems);
-  const totalUpgradesCount = SHOP_ITEMS.filter((i) => i.category === 'upgrade').length;
-  const ownedUpgradesCount = SHOP_ITEMS.filter(
-    (i) => i.category === 'upgrade' && ownedItems.includes(i.id),
-  ).length;
 
   const handleAction = (item: ShopItem) => {
     const owned = item.priceGold === 0 || ownedItems.includes(item.id);
@@ -99,10 +92,10 @@ export const ShopModal: React.FC<ShopModalProps> = ({
             <ShoppingBag className="w-5 h-5 hd-accent-text" />
             <div>
               <h2 className="font-display text-lg font-bold text-white leading-tight">
-                Cửa hàng Phương tiện &amp; Nâng cấp
+                Cửa hàng Phương tiện &amp; Phụ kiện
               </h2>
               <div className="text-[11px] text-zinc-400">
-                Kiếm {GOLD_PER_KM} Gold mỗi 1 km để mở khóa phương tiện, gói Hiệu năng, phụ kiện &amp; theme.
+                Kiếm {GOLD_PER_KM} Gold mỗi 1 km để mua phương tiện, phụ kiện, sơn &amp; theme (Nâng cấp chỉ số nằm trong Garage).
               </div>
             </div>
           </div>
@@ -130,7 +123,6 @@ export const ShopModal: React.FC<ShopModalProps> = ({
           {(
             [
               ['vehicle', `Vehicles (${PUBLIC_GOLD_VEHICLES.length})`],
-              ['upgrade', `Upgrades (${totalUpgradesCount})`],
               ['wrap', 'Paint & Wraps'],
               ['rim', 'Rims'],
               ['boost_fx', 'Boost FX'],
@@ -156,7 +148,6 @@ export const ShopModal: React.FC<ShopModalProps> = ({
               }`}
             >
               {id === 'vehicle' && <Rocket className="w-3 h-3" />}
-              {id === 'upgrade' && <Zap className="w-3 h-3" />}
               {id === 'accessory' && <Wrench className="w-3 h-3" />}
               {id === 'theme' && <Palette className="w-3 h-3" />}
               <span>{label}</span>
@@ -165,28 +156,6 @@ export const ShopModal: React.FC<ShopModalProps> = ({
         </div>
 
         <div className="p-4 sm:p-5 overflow-y-auto custom-scroll flex-1 space-y-3 text-xs">
-          {tab === 'upgrade' && (
-            <div
-              data-testid="shop-upgrade-summary"
-              className="p-3 rounded-xl bg-zinc-950 border border-cyan-500/40 flex flex-wrap items-center justify-between gap-2"
-            >
-              <div className="flex items-center gap-2 text-cyan-200 font-semibold">
-                <Gauge className="w-4 h-4 text-cyan-400" />
-                <span>
-                  Đã trang bị {ownedUpgradesCount}/{totalUpgradesCount} gói Động cơ (riêng NASA X-43 giữ chuẩn đúng 12,000 km/h)
-                </span>
-              </div>
-              <div className="flex items-center gap-2 font-mono-tabular font-bold">
-                <span className="text-sky-300">
-                  +{upgradeTotals.bonusSpeedKmh.toLocaleString()} km/h
-                </span>
-                <span className="text-zinc-600" aria-hidden="true">·</span>
-                <span className="text-amber-300">
-                  +{upgradeTotals.bonusHp.toLocaleString()} HP
-                </span>
-              </div>
-            </div>
-          )}
 
           {notice && (
             <div

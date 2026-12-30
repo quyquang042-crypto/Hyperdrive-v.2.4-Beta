@@ -2,13 +2,15 @@
 
 ## Collections & Ownership Model
 1. `/users/{userId}` (`UserProfile`):
-   - Strictly private to `request.auth.uid == userId` (`email_verified == true`) or authorized Admins (`quyquang042@gmail.com`, `quyquang012@gmail.com`).
+   - Strictly private to `request.auth.uid == userId` (`email_verified == true`) or authorized Owner Admins enforced exclusively inside `firestore.rules`.
    - Unauthenticated access, cross-user reads, and cross-user writes are denied.
    - No admin privilege escalation (`uid` and `createdAt` immutable after creation; `lightSpeedUnlocked` cannot be enabled by non-admins).
 2. `/leaderboard/{entryId}` (`LeaderboardEntry`):
    - Public `get`/`list` allowed only on `/leaderboard` (non-PII telemetry only: `driverName`, `avatarId`, `customAvatarDataUrl`, `vehicleId`, `mapId`, `topSpeedKmh`, `bestDriftScore`, `totalDistanceKm`, `playtimeSeconds`, `achievementRank`, `unlockedVehicles`, `lightSpeedUnlocked`, `overallScore`, `isAdminRecord`), while **writes** (`create`/`update`/`delete`) require verified authentication (`isSignedIn()`), strict ownership (`ownerId == request.auth.uid`), valid `entryId` (`^[a-zA-Z0-9_-]{3,80}$`), and complete schema/bounds checks.
    - Leaderboard `list` queries are limited to Top 100 (`request.query.limit <= 100`).
-3. `/test/connection`:
+3. `/adminAccess/{userId}`:
+   - Read-only `get` probe (`allow get: if isValidId(userId) && isOwner(userId) && isAuthorizedAdminEmail(); allow list, create, update, delete: if false;`) used solely to confirm owner admin access from Firebase without exposing any admin emails in client source code or bundles.
+4. `/test/connection`:
    - Read-only `get` probe (`allow get: if true; allow list, write: if false;`) used solely by `testConnection()` to verify Firestore online reachability without leaking PII or permitting writes.
 
 ## Adversarial Payloads ("Dirty Dozen")

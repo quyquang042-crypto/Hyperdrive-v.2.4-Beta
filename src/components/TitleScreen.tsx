@@ -117,7 +117,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
             data-testid="app-version-badge"
             className="px-2 py-0.5 bg-zinc-950/80 border-l-2 border-cyan-400 border-y border-r border-y-white/10 border-r-white/10 text-cyan-300 font-mono-tabular text-[10px] font-bold tracking-[0.12em] shrink-0"
           >
-            v2.4.6 Beta
+            v2.4.7 Beta
           </span>
           <span className="hidden md:inline-block h-3 w-px bg-white/15 shrink-0" />
           <span className="hidden md:inline text-[10px] font-mono-tabular tracking-[0.16em] uppercase text-zinc-400 truncate">

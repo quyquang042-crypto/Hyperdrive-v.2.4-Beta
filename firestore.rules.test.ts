@@ -19,8 +19,10 @@ test('Firestore rules enforce strict Eight Pillars security controls', () => {
   assert.match(rules, /request\.time/);
   assert.match(rules, /resource\.data\.createdAt/);
   assert.match(rules, /resource\.data\.ownerId == request\.auth\.uid/);
-  assert.match(rules, /quyquang042@gmail\.com/);
-  assert.match(rules, /quyquang012@gmail\.com/);
+  assert.match(rules, /match \/adminAccess\/\{userId\}/);
+  assert.match(rules, /isValidId\(userId\) && isOwner\(userId\) && isAuthorizedAdminEmail\(\)/);
+  const adminSysSrc = fs.readFileSync('src/game/adminSystem.ts', 'utf8');
+  assert.doesNotMatch(adminSysSrc, /@gmail\.com/i);
   assert.match(rules, /hyperdriver_x14/);
   assert.match(rules, /motohyper/);
   assert.match(rules, /helicopter/);

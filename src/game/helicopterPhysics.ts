@@ -46,6 +46,9 @@ export interface HelicopterStepOptions {
   modeMaxSpeedKmh?: number | null;
   shopSpeedBonusKmh?: number;
   shopHpBonus?: number;
+  speedUpgradePct?: number;
+  steeringUpgradePct?: number;
+  hpUpgradePct?: number;
 }
 
 export function createInitialHelicopterRuntime(): HelicopterRuntimeState {
@@ -162,9 +165,12 @@ export function stepHelicopterPhysics(
   // Authority & Effective Power / Speed limits
   const shopBonusKmh = opts.adminEnabled ? 0 : (opts.shopSpeedBonusKmh ?? 0);
   const shopBonusHp = opts.adminEnabled ? 0 : (opts.shopHpBonus ?? 0);
+  const speedUpgradePct = opts.adminEnabled ? 0 : Math.max(0, Math.min(100, opts.speedUpgradePct ?? 0));
+  const hpUpgradePct = opts.adminEnabled ? 0 : Math.max(0, Math.min(100, opts.hpUpgradePct ?? 0));
+  const steeringUpgradePct = Math.max(0, Math.min(100, opts.steeringUpgradePct ?? 0));
 
   let effectiveMaxSpeedKmh = getEffectiveMaxSpeedKmh(
-    opts.spec.maxSpeedKmh + shopBonusKmh,
+    opts.spec.maxSpeedKmh * (1 + speedUpgradePct / 100) + shopBonusKmh,
     opts.adminEnabled,
     opts.adminSpeedTier ?? 'admin',
     opts.spec.id,
@@ -190,7 +196,7 @@ export function stepHelicopterPhysics(
   const maxSpeedMs = Math.max(5, effectiveMaxSpeedKmh / 3.6);
 
   let effectiveHp = getEffectiveHorsepower(
-    opts.spec.horsepower + shopBonusHp,
+    opts.spec.horsepower * (1 + hpUpgradePct / 100) + shopBonusHp,
     opts.adminEnabled,
     Boolean(opts.powerBoosted),
     opts.adminSpeedTier ?? 'admin',
@@ -269,7 +275,7 @@ export function stepHelicopterPhysics(
   const rightZ = -sinH;
 
   // Yaw Rotation (scaled by steeringSensitivity)
-  const sensScale = Math.max(0.45, Math.min(2.2, opts.steeringSensitivity / 10));
+  const sensScale = Math.max(0.45, Math.min(3.2, (opts.steeringSensitivity / 10) * (1 + steeringUpgradePct / 100)));
   const maxYawRate = (wasAirborne ? 1.95 : 0.4) * sensScale;
   const targetYawRate = -yawCmd * maxYawRate;
   angularVelocity += (targetYawRate - angularVelocity) * Math.min(1, 7.5 * safeDt);

@@ -42,6 +42,28 @@ export function resolveFlashAnimState(ctx: FlashAnimationContext): FlashAnimStat
   return 'idle';
 }
 
+export const FLASH_SLOWMO_THRESHOLD_KMH = 3600;
+
+/**
+ * Pure helper computing The Flash's running stride frequency (rad/s):
+ * - Idle (<= 1.5 km/h): gentle 2.0 rad/s breathing
+ * - 1.5 .. 3,600 km/h: ramps smoothly up to peak 24.0 rad/s sprinter cadence
+ * - > 3,600 km/h: dramatic time-dilation slow motion (visibly slower as speed climbs past 3,600 km/h)
+ */
+export function computeFlashStrideFreq(speedKmh: number, speedForceActive = false): number {
+  const spd = Math.max(0, Number.isFinite(speedKmh) ? speedKmh : 0);
+  if (spd <= 1.5) return 2.0;
+  if (spd <= FLASH_SLOWMO_THRESHOLD_KMH) {
+    const t = (spd - 1.5) / (FLASH_SLOWMO_THRESHOLD_KMH - 1.5);
+    const freq = 5.8 + Math.pow(t, 0.45) * 18.2;
+    return speedForceActive ? Math.min(25.0, freq + 1.0) : freq;
+  }
+  // Hyperbolic slow-motion dilation strictly decreasing above 3,600 km/h
+  const excess = (spd - FLASH_SLOWMO_THRESHOLD_KMH) / FLASH_SLOWMO_THRESHOLD_KMH;
+  const dilated = 24.0 / (1 + Math.pow(excess, 0.85) * 1.35);
+  return Math.max(0.95, dilated);
+}
+
 function createLightningArcTexture(): THREE.CanvasTexture {
   const c = document.createElement('canvas');
   c.width = 128;
@@ -436,6 +458,45 @@ export function buildTheFlashModel(
     bodyArcs.push(arc);
   }
 
+  // 8 Long Radiating Jagged Lightning Bolts (Sấm sét style — shoot outward around The Flash)
+  const WORLD_BOLTS = 8;
+  const BOLT_SEGS = 7;
+  const worldBolts: {
+    mesh: THREE.Mesh;
+    geo: THREE.BufferGeometry;
+    mat: THREE.MeshBasicMaterial;
+    posArr: Float32Array;
+    posAttr: THREE.BufferAttribute;
+  }[] = [];
+  for (let b = 0; b < WORLD_BOLTS; b++) {
+    const vertCount = (BOLT_SEGS + 1) * 2;
+    const posArr = new Float32Array(vertCount * 3);
+    const indices: number[] = [];
+    for (let s = 0; s < BOLT_SEGS; s++) {
+      const i0 = s * 2;
+      indices.push(i0, i0 + 1, i0 + 2, i0 + 1, i0 + 3, i0 + 2);
+    }
+    const geo = new THREE.BufferGeometry();
+    const posAttr = new THREE.BufferAttribute(posArr, 3);
+    posAttr.setUsage(THREE.DynamicDrawUsage);
+    geo.setAttribute('position', posAttr);
+    geo.setIndex(indices);
+    const mat = new THREE.MeshBasicMaterial({
+      color: b % 3 === 0 ? 0xf87171 : b % 3 === 1 ? 0xfef08a : 0xfacc15,
+      transparent: true,
+      opacity: 0.92,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.frustumCulled = false;
+    mesh.visible = false;
+    attitudeGroup.add(mesh);
+    worldBolts.push({ mesh, geo, mat, posArr, posAttr });
+    disposables.push(geo, mat);
+  }
+
   // Golden Lightning Transformation Burst (plays immediately when The Flash appears!)
   const transformGroup = new THREE.Group();
   const transformRingGeo = new THREE.TorusGeometry(0.95, 0.055, 8, 28);
@@ -663,47 +724,66 @@ export function buildTheFlashModel(
       });
 
       const moving = speedKmh > 1.5;
-      const spdNorm = Math.min(1, speedKmh / 1200);
-      const ultraNorm = Math.min(1, Math.max(0, (speedKmh - 1200) / 100000));
-      const strideFreq = moving
-        ? Math.min(28, 5.2 + spdNorm * 16.5 + (speedForceVisual ? 6 : 0))
-        : 2.0;
+      const spdNorm = Math.min(1, speedKmh / 3600);
+      const ultraNorm = Math.min(1, Math.max(0, (speedKmh - 3600) / 100000));
+      const inSlowMo = speedKmh > FLASH_SLOWMO_THRESHOLD_KMH;
+      const strideFreq = computeFlashStrideFreq(speedKmh, speedForceVisual);
       runPhase += dt * strideFreq;
 
-      // 11-state limb pose animation (model faces -Z: negative X rotation leans/swings forward into -Z)
+      // Physically correct sprint kinematics (model faces -Z):
+      // For downward-hanging limbs (-Y): +X rotates FORWARD (-Z), -X rotates BACKWARD (+Z).
+      // For upright torso (+Y): -X leans FORWARD (-Z).
+      // Knees bend BACKWARD (+Z) => negative X rotation.
+      // Elbows bend FORWARD (-Z) => positive X rotation.
       if (animState === 'idle') {
         const breathe = Math.sin(runPhase) * 0.02;
         torsoPivot.rotation.set(-0.04 + breathe, 0, 0);
-        headPivot.rotation.set(0.02, 0, 0);
-        bodyRig.position.y = 0.96 + breathe * 0.3;
-        legL.rotation.x = -0.04;
-        legR.rotation.x = 0.04;
-        kneeL.rotation.x = 0.08;
-        kneeR.rotation.x = 0.08;
-        armL.rotation.x = -0.08;
-        armR.rotation.x = 0.06;
-        forePivotL.rotation.x = -0.4;
-        forePivotR.rotation.x = -0.4;
+        headPivot.rotation.set(0.03, 0, 0);
+        bodyRig.position.y = 0.96 + breathe * 0.25;
+        legL.rotation.set(0.06, 0, 0.03);
+        legR.rotation.set(-0.05, 0, -0.03);
+        kneeL.rotation.x = -0.1;
+        kneeR.rotation.x = -0.1;
+        armL.rotation.set(-0.08, 0, 0.1);
+        armR.rotation.set(0.08, 0, -0.1);
+        forePivotL.rotation.x = 0.42;
+        forePivotR.rotation.x = 0.42;
       } else {
-        const swing = Math.sin(runPhase);
-        const opp = -swing;
-        const lean = 0.24 + spdNorm * 0.38 + (speedForceVisual ? 0.14 : 0);
-        const strideAmp = 0.58 + spdNorm * 0.52;
-        bodyRig.position.y = 0.96 + Math.abs(Math.sin(runPhase * 2)) * (0.04 + spdNorm * 0.08);
-        // Lean forward into -Z direction (negative X rotation tilts +Y torso toward -Z)
-        torsoPivot.rotation.set(-lean, swing * 0.14, 0);
-        headPivot.rotation.set(lean * 0.68, 0, 0);
+        const swingL = Math.sin(runPhase);
+        const swingR = -swingL;
+        const recoveryL = Math.max(0, Math.cos(runPhase));
+        const recoveryR = Math.max(0, Math.cos(runPhase + Math.PI));
+        const pushBackL = Math.max(0, -swingL);
+        const pushBackR = Math.max(0, -swingR);
 
-        // Forward stride swings lower leg toward -Z (negative X rot), knee bends backward toward +Z (positive X rot)
-        legL.rotation.x = -swing * strideAmp;
-        legR.rotation.x = -opp * strideAmp;
-        kneeL.rotation.x = Math.max(0.14, opp * 0.78 + 0.42);
-        kneeR.rotation.x = Math.max(0.14, swing * 0.78 + 0.42);
+        // Athletic forward sprint lean (deeper at high speed & Speed Force, poised in slow-mo)
+        const lean = 0.22 + spdNorm * 0.36 + (inSlowMo ? 0.14 : 0) + (speedForceVisual ? 0.08 : 0);
+        const strideAmp = 0.56 + spdNorm * 0.48 + (inSlowMo ? 0.16 : 0);
+        const armAmp = strideAmp * 0.88;
 
-        armL.rotation.x = -opp * (strideAmp * 0.92);
-        armR.rotation.x = -swing * (strideAmp * 0.92);
-        forePivotL.rotation.x = -1.15 - Math.abs(opp) * 0.25;
-        forePivotR.rotation.x = -1.15 - Math.abs(swing) * 0.25;
+        // Grounded spring bob synced to footstrikes (double frequency of stride)
+        const bounce = Math.abs(Math.cos(runPhase)) * (0.045 + spdNorm * 0.075);
+        bodyRig.position.y = 0.95 + bounce;
+
+        // Counter-twist torso yaw with arm pump for natural heroic sprinter silhouette
+        torsoPivot.rotation.set(-lean, -swingL * (0.14 + spdNorm * 0.08), swingL * 0.045);
+        headPivot.rotation.set(lean * 0.72, swingL * 0.08, 0);
+
+        // Forward thigh swing = +X, rear push-off = -X
+        legL.rotation.set(swingL * strideAmp, 0, 0.03);
+        legR.rotation.set(swingR * strideAmp, 0, -0.03);
+
+        // Knees strictly bend backward (-X): deeper bend on forward recovery swing, subtle flex on push
+        kneeL.rotation.x = -(0.18 + recoveryL * 1.15 + pushBackL * 0.28);
+        kneeR.rotation.x = -(0.18 + recoveryR * 1.15 + pushBackR * 0.28);
+
+        // Arms swing OPPOSITE to legs (left arm back when left leg forward)
+        armL.rotation.set(-swingL * armAmp, 0, 0.14);
+        armR.rotation.set(-swingR * armAmp, 0, -0.14);
+
+        // Elbows strictly bend forward (+X) in tight 75°-105° sprinter pump
+        forePivotL.rotation.x = 1.08 + Math.max(0, -swingL) * 0.52 + spdNorm * 0.18;
+        forePivotR.rotation.x = 1.08 + Math.max(0, -swingR) * 0.52 + spdNorm * 0.18;
       }
 
       // Golden Lightning Transformation Burst when The Flash first appears
@@ -785,10 +865,57 @@ export function buildTheFlashModel(
         }
       }
 
+      // 8 Dynamic Radiating Jagged Lightning Bolts shooting outward around The Flash (Sấm sét style!)
+      const boltIntensity = speedForceVisual
+        ? 1.0
+        : Math.min(1, 0.28 + spdNorm * 0.72 + ultraNorm * 0.5);
+      for (let b = 0; b < WORLD_BOLTS; b++) {
+        const bolt = worldBolts[b];
+        const flickerSeed = Math.floor(tSec * (inSlowMo ? 18 : 26) + b * 2.9);
+        const pulseGate = Math.sin(tSec * (17 + b * 5.7) + b * 1.6);
+        const active = moving || speedForceVisual || pulseGate > -0.35;
+        bolt.mesh.visible = active;
+        if (!active) continue;
+
+        const originAngle = b * ((Math.PI * 2) / WORLD_BOLTS) + tSec * 1.6;
+        const ox = Math.cos(originAngle) * 0.28;
+        const oy = 0.45 + ((b * 0.37) % 1.05);
+        const oz = Math.sin(originAngle) * 0.25;
+
+        const strikeAngle = originAngle + Math.sin(flickerSeed * 1.85 + b) * 0.85;
+        const reach = (inSlowMo ? 6.5 : 3.2) + boltIntensity * 8.5 + ((flickerSeed * 13 + b * 7) % 8);
+        const tx = Math.cos(strikeAngle) * reach;
+        const tz = Math.sin(strikeAngle) * reach + (moving ? 1.8 + boltIntensity * 3.5 : 0);
+        const ty = b % 3 === 0 ? 2.4 + ((flickerSeed + b) % 5) * 0.9 : 0.06;
+
+        const arr = bolt.posArr;
+        const halfThickBase = 0.045 + boltIntensity * 0.075;
+        for (let s = 0; s <= BOLT_SEGS; s++) {
+          const t = s / BOLT_SEGS;
+          const midMask = Math.sin(t * Math.PI);
+          const jx = s === 0 || s === BOLT_SEGS ? 0 : Math.sin(flickerSeed * 13.7 + s * 4.7 + b * 8.9) * (0.65 + boltIntensity * 0.95) * midMask;
+          const jy = s === 0 || s === BOLT_SEGS ? 0 : Math.cos(flickerSeed * 10.3 + s * 5.1 + b * 4.3) * (0.45 + boltIntensity * 0.65) * midMask;
+          const jz = s === 0 || s === BOLT_SEGS ? 0 : Math.sin(flickerSeed * 9.1 + s * 6.3 + b * 3.7) * (0.55 + boltIntensity * 0.85) * midMask;
+          const px = ox + (tx - ox) * t + jx;
+          const py = oy + (ty - oy) * t + jy;
+          const pz = oz + (tz - oz) * t + jz;
+          const taper = halfThickBase * (1 - t * 0.58);
+          const vi = s * 6;
+          arr[vi] = px;
+          arr[vi + 1] = py - taper;
+          arr[vi + 2] = pz;
+          arr[vi + 3] = px;
+          arr[vi + 4] = py + taper;
+          arr[vi + 5] = pz;
+        }
+        bolt.posAttr.needsUpdate = true;
+        bolt.mat.opacity = Math.min(0.96, 0.38 + boltIntensity * 0.58);
+      }
+
       // Ground impact sparks ring
       groundRing.visible = moving && lightningPower > 0.2;
       if (groundRing.visible) {
-        const pulse = (tSec * 4.5) % 1;
+        const pulse = (tSec * (inSlowMo ? 1.8 : 4.5)) % 1;
         groundRing.scale.setScalar(0.8 + pulse * (1.2 + lightningPower * 1.4));
         groundRingMat.opacity = (1 - pulse) * 0.52 * lightningPower;
       }

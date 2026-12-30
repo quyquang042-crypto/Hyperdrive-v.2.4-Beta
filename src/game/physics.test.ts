@@ -113,11 +113,11 @@ test('Super Human is strictly Admin-exclusive and supports stackable 10,000 HP',
   // Admin account + command unlock works
   assert.equal(isVehicleUnlocked('super_human', 0, ['super_human'], false, true), true);
 
-  const nonAdmin = createInitialAdminState('player@gmail.com', true);
+  const nonAdmin = createInitialAdminState(false, 'player@example.com');
   assert.equal(nonAdmin.unlocked, false);
   assert.equal(stackSuperHumanHp(nonAdmin, 5).superHumanHpStacks, 1);
 
-  const admin = createInitialAdminState('quyquang042@gmail.com', true);
+  const admin = createInitialAdminState(true, 'owner@example.com');
   assert.equal(admin.unlocked, true);
   const stacked = stackSuperHumanHp(admin, 3);
   assert.equal(stacked.superHumanHpStacks, 4);
@@ -255,16 +255,16 @@ test('Exact NPC speed tier distribution (5% 500km/h, 2.5% 1000km/h, 0.1% 10000km
   assert.equal(cNorm / N, 0.924);
 });
 
-test('Admin /summonNPCspeed & /time parser, 250m max zoom, 16+ shop upgrades & lockedHp physics', () => {
+test('Admin /summonNPCspeed & /time parser, 1.5km max zoom, 16+ shop upgrades & lockedHp physics', () => {
   assert.deepEqual(parseAdminCommand('/summonNPCspeed 5000'), {
     type: 'summon_npc_speed',
     speedKmh: 5000,
   });
   assert.deepEqual(parseAdminCommand('/time'), { type: 'toggle_time_ui' });
 
-  // Max zoom out 250m cap
+  // Max zoom out 1.5km (1500m) cap
   const zoomRadius = computeZoomCameraRadius(7.4, MAX_ORBIT_ZOOM);
-  assert.ok(zoomRadius > 240 && zoomRadius <= 250.001, `Expected <=250m max zoom, got ${zoomRadius}`);
+  assert.ok(zoomRadius > 1400 && zoomRadius <= 1500.001, `Expected <=1500m max zoom, got ${zoomRadius}`);
 
   // At least 16 real performance upgrades in Shop
   const upgrades = SHOP_ITEMS.filter((i) => i.category === 'upgrade');

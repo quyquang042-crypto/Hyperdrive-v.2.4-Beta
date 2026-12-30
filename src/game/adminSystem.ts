@@ -42,23 +42,11 @@ export function hasAdminPermission(
   return cur >= ADMIN_PERMISSION_RANK[requiredTier];
 }
 
-export const AUTHORIZED_ADMIN_EMAILS = [
-  'quyquang042@gmail.com',
-  'quyquang012@gmail.com',
-  'nguyenquangquy043@gmail.com',
-] as const;
-
 export const SECRET_CODE_HYPERDRIVER = 'HyperDriver14Days';
 
 export const GRANTED_ADMINS_STORAGE_KEY = 'hyperdrive_granted_admins_v1';
 
 export const ADMIN_NUMERIC_ID = '1234567890';
-
-export function isAuthorizedAdminEmail(email?: string | null): boolean {
-  if (!email) return false;
-  const normalized = email.trim().toLowerCase();
-  return (AUTHORIZED_ADMIN_EMAILS as readonly string[]).includes(normalized);
-}
 
 export function isValidNumericPlayerId(id?: string | null): boolean {
   if (typeof id !== 'string') return false;
@@ -78,12 +66,11 @@ export function generateRandomNumericPlayerId(existingIds?: Set<string>): string
 }
 
 export function resolveNumericPlayerId(
-  email?: string | null,
-  emailVerified = false,
+  isVerifiedOwnerAdmin = false,
   storedNumericId?: string | null,
   existingIds?: Set<string>,
 ): string {
-  if (Boolean(emailVerified) && isAuthorizedAdminEmail(email)) {
+  if (Boolean(isVerifiedOwnerAdmin)) {
     return ADMIN_NUMERIC_ID;
   }
   const cleanStored = (storedNumericId ?? '').trim();
@@ -164,14 +151,14 @@ export function isLocalGrantedAdminName(name?: string | null): boolean {
 }
 
 export function createInitialAdminState(
-  email: string | null = null,
-  emailVerified = false,
+  isVerifiedOwnerAdmin = false,
+  adminEmail: string | null = null,
 ): AdminState {
-  const authorized = Boolean(emailVerified) && isAuthorizedAdminEmail(email);
+  const authorized = Boolean(isVerifiedOwnerAdmin);
   return {
     unlocked: authorized,
     enabled: false,
-    adminEmail: authorized && email ? email.trim().toLowerCase() : null,
+    adminEmail: authorized && adminEmail ? adminEmail.trim().toLowerCase() : null,
     powerBoosted: false,
     speedTier: 'admin',
     superHumanHpStacks: 1,
@@ -180,12 +167,12 @@ export function createInitialAdminState(
 
 export function resolveAdminStateForUser(
   prev: AdminState,
-  email?: string | null,
-  emailVerified = false,
+  isVerifiedOwnerAdmin = false,
+  adminEmail: string | null = null,
   grantedAdmin = false,
 ): AdminState {
-  const isOwnerEmail = Boolean(emailVerified) && isAuthorizedAdminEmail(email);
-  const authorized = isOwnerEmail || Boolean(grantedAdmin);
+  const isOwner = Boolean(isVerifiedOwnerAdmin);
+  const authorized = isOwner || Boolean(grantedAdmin);
   if (!authorized) {
     return {
       unlocked: false,
@@ -196,7 +183,7 @@ export function resolveAdminStateForUser(
       superHumanHpStacks: 1,
     };
   }
-  const normalizedEmail = isOwnerEmail && email ? email.trim().toLowerCase() : prev.adminEmail;
+  const normalizedEmail = isOwner && adminEmail ? adminEmail.trim().toLowerCase() : prev.adminEmail;
   return {
     ...prev,
     unlocked: true,

@@ -655,7 +655,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
 
             <div className="pt-2 border-t border-zinc-800/80">
               <div className="text-[10.5px] font-semibold uppercase tracking-wider text-zinc-400 mb-2">
-                Huy hiệu cột mốc v2.4.6 ({milestoneBadges.filter((b) => b.unlocked).length}/{milestoneBadges.length})
+                Huy hiệu cột mốc v2.4.7 ({milestoneBadges.filter((b) => b.unlocked).length}/{milestoneBadges.length})
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5" data-testid="profile-milestone-badges">
                 {milestoneBadges.map((b) => (

@@ -12,6 +12,7 @@ import {
   VehicleStyleId,
 } from './types';
 import { isVehicleUnlocked, VEHICLES } from './vehiclesData';
+import { normalizeVehicleUpgrades, VehicleUpgrades } from './vehicleUpgrades';
 
 const STORAGE_KEYS = {
   settings: 'hyperdrive_settings_v2',
@@ -31,6 +32,7 @@ const STORAGE_KEYS = {
   offlineSyncPending: 'hyperdrive_offline_sync_v1',
   titleBackground: 'hyperdrive_title_bg_v1',
   nitroLevel: 'hyperdrive_nitro_level_v1',
+  vehicleUpgrades: 'hyperdrive_vehicle_upgrades_v1',
 };
 
 export const DEFAULT_HUD_LAYOUT: HudLayoutConfig = {
@@ -671,6 +673,35 @@ export function saveNitroLevel(level: number): void {
   try {
     const clamped = Math.max(1, Math.min(10, Math.floor(level)));
     localStorage.setItem(STORAGE_KEYS.nitroLevel, String(clamped));
+  } catch {
+    // ignore
+  }
+}
+
+export function loadVehicleUpgradesMap(): Partial<Record<VehicleStyleId, VehicleUpgrades>> {
+  const result: Partial<Record<VehicleStyleId, VehicleUpgrades>> = {};
+  try {
+    const raw = localStorage.getItem(STORAGE_KEYS.vehicleUpgrades);
+    if (!raw) return result;
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed === 'object') {
+      for (const k of Object.keys(parsed) as VehicleStyleId[]) {
+        if (VEHICLES[k]) {
+          result[k] = normalizeVehicleUpgrades(parsed[k]);
+        }
+      }
+    }
+  } catch {
+    // ignore
+  }
+  return result;
+}
+
+export function saveVehicleUpgradesMap(
+  map: Partial<Record<VehicleStyleId, VehicleUpgrades>>,
+): void {
+  try {
+    localStorage.setItem(STORAGE_KEYS.vehicleUpgrades, JSON.stringify(map));
   } catch {
     // ignore
   }

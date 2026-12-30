@@ -4,7 +4,7 @@ import { CameraMode, LightSpeedStage, MapId, ObserverSettings, VehicleDynamicSta
 import { getGroundHeight } from './worldData';
 
 export const MIN_ORBIT_ZOOM = 0.55;
-export const MAX_ORBIT_ZOOM = 34.0; // Reaches up to 250m overhead radius in Chase/Orbit/Walking views!
+export const MAX_ORBIT_ZOOM = 280.0; // Reaches up to 1.5km (1500m) overhead radius in Chase/Orbit/Walking views!
 
 const _desiredPos = new THREE.Vector3();
 const _desiredLook = new THREE.Vector3();
@@ -22,7 +22,7 @@ const _obsSmoothedLook = new THREE.Vector3();
  */
 export function computeZoomCameraRadius(baseRadius: number, zoom: number): number {
   const clamped = Math.max(MIN_ORBIT_ZOOM, Math.min(MAX_ORBIT_ZOOM, zoom));
-  return Math.min(250, baseRadius * clamped);
+  return Math.min(1500, baseRadius * clamped);
 }
 
 /**
@@ -271,13 +271,13 @@ export class CameraController {
   }
 
   public addZoomDelta(deltaY: number): void {
-    // Proportional logarithmic zoom step so both close 4m inspection & 100m overhead feel smooth
-    const step = deltaY * 0.0014 * Math.max(1.0, this.orbitZoom * 0.45);
+    // Smooth logarithmic zoom scaling from close 4m inspection all the way out to 1.5km
+    const step = deltaY * 0.0018 * Math.max(1.0, this.orbitZoom * 0.55);
     this.orbitZoom = Math.max(MIN_ORBIT_ZOOM, Math.min(MAX_ORBIT_ZOOM, this.orbitZoom + step));
   }
 
   public adjustZoom(factorDelta: number): void {
-    const scale = Math.max(1.0, this.orbitZoom * 0.55);
+    const scale = Math.max(1.0, this.orbitZoom * 0.62);
     this.orbitZoom = Math.max(
       MIN_ORBIT_ZOOM,
       Math.min(MAX_ORBIT_ZOOM, Number((this.orbitZoom + factorDelta * scale).toFixed(3))),
@@ -477,8 +477,8 @@ export class CameraController {
     }
 
     this.smoothedZoom = THREE.MathUtils.damp(this.smoothedZoom, this.orbitZoom, 12, dt);
-    // Allow zooming out smoothly up to 250m overhead even while exploring on foot
-    const dist = Math.min(250, 7.4 * Math.max(0.55, this.smoothedZoom));
+    // Allow zooming out smoothly up to 1.5km (1500m) overhead even while exploring on foot
+    const dist = Math.min(1500, 7.4 * Math.max(0.55, this.smoothedZoom));
     const horiz = Math.cos(this.walkLookPitch) * dist;
     const height = Math.sin(this.walkLookPitch) * dist + 1.55;
     const fwdX = -Math.sin(this.walkLookYaw);

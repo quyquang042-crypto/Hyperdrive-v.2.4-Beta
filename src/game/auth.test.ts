@@ -3,7 +3,6 @@ import test from 'node:test';
 import {
   ADMIN_NUMERIC_ID,
   generateRandomNumericPlayerId,
-  isAuthorizedAdminEmail,
   isValidNumericPlayerId,
   resolveAdminStateForUser,
   resolveNumericPlayerId,
@@ -21,7 +20,7 @@ import {
 test('[Gmail Test 1/10] Valid Gmail and email format validation blocks fake/malformed inputs', () => {
   assert.equal(isValidEmailFormat('player@gmail.com'), true);
   assert.equal(isValidEmailFormat('  hyper.driver+1@gmail.com  '), true);
-  assert.equal(isValidEmailFormat('nguyenquangquy043@gmail.com'), true);
+  assert.equal(isValidEmailFormat('owner.driver@gmail.com'), true);
   assert.equal(isValidEmailFormat(''), false);
   assert.equal(isValidEmailFormat('not-an-email'), false);
   assert.equal(isValidEmailFormat('a@b'), false);
@@ -62,7 +61,7 @@ test('[Gmail Test 6/10] Firebase operation-not-allowed and unknown error codes a
   assert.match(formatEmailAuthError({ code: 'auth/custom-weird-code' }), /auth\/custom-weird-code/);
 });
 
-test('[Gmail Test 7/10] Unverified Gmail cannot unlock admin privileges; verified Gmail succeeds', () => {
+test('[Gmail Test 7/10] Only Firebase-verified owner admin flag unlocks admin privileges', () => {
   const base = {
     unlocked: false,
     enabled: false,
@@ -71,23 +70,33 @@ test('[Gmail Test 7/10] Unverified Gmail cannot unlock admin privileges; verifie
     speedTier: 'admin' as const,
     superHumanHpStacks: 1,
   };
-  const unverifiedAdmin = resolveAdminStateForUser(base, 'nguyenquangquy043@gmail.com', false, false);
-  assert.equal(unverifiedAdmin.unlocked, false);
+  const unverifiedOwner = resolveAdminStateForUser(base, false, 'owner@example.com', false);
+  assert.equal(unverifiedOwner.unlocked, false);
 
-  const verifiedAdmin = resolveAdminStateForUser(base, 'nguyenquangquy043@gmail.com', true, false);
-  assert.equal(verifiedAdmin.unlocked, true);
-  assert.equal(verifiedAdmin.adminEmail, 'nguyenquangquy043@gmail.com');
+  const verifiedOwner = resolveAdminStateForUser(base, true, 'OWNER@EXAMPLE.COM ', false);
+  assert.equal(verifiedOwner.unlocked, true);
+  assert.equal(verifiedOwner.adminEmail, 'owner@example.com');
 
-  const regularVerified = resolveAdminStateForUser(base, 'racer@gmail.com', true, false);
+  const regularVerified = resolveAdminStateForUser(base, false, 'racer@example.com', false);
   assert.equal(regularVerified.unlocked, false);
 });
 
-test('[Gmail Test 8/10] Authorized admin emails include nguyenquangquy043@gmail.com and exclude outsiders', () => {
-  assert.equal(isAuthorizedAdminEmail('quyquang042@gmail.com'), true);
-  assert.equal(isAuthorizedAdminEmail('quyquang012@gmail.com'), true);
-  assert.equal(isAuthorizedAdminEmail('nguyenquangquy043@gmail.com'), true);
-  assert.equal(isAuthorizedAdminEmail('NGUYENQUANGQUY043@GMAIL.COM '), true);
-  assert.equal(isAuthorizedAdminEmail('random@gmail.com'), false);
+test('[Gmail Test 8/10] Granted revocable admin flag works without exposing owner emails in client bundle', () => {
+  const base = {
+    unlocked: false,
+    enabled: false,
+    adminEmail: null,
+    powerBoosted: false,
+    speedTier: 'admin' as const,
+    superHumanHpStacks: 1,
+  };
+  const granted = resolveAdminStateForUser(base, false, 'helper@example.com', true);
+  assert.equal(granted.unlocked, true);
+  assert.equal(granted.adminEmail, 'granted-admin');
+
+  const revoked = resolveAdminStateForUser(granted, false, 'helper@example.com', false);
+  assert.equal(revoked.unlocked, false);
+  assert.equal(revoked.adminEmail, null);
 });
 
 test('[Gmail Test 9/10] Password link/update error mapping covers all profile password flows', () => {
@@ -101,8 +110,8 @@ test('[Gmail Test 9/10] Password link/update error mapping covers all profile pa
 test('[Gmail Test 10/10] 10-digit numeric IDs (Admin=1234567890, unique players) and Admin->Regular switch reset work', () => {
   assert.equal(ADMIN_NUMERIC_ID, '1234567890');
   assert.equal(isValidNumericPlayerId(ADMIN_NUMERIC_ID), true);
-  assert.equal(resolveNumericPlayerId('nguyenquangquy043@gmail.com', true, null), '1234567890');
-  assert.equal(resolveNumericPlayerId('quyquang042@gmail.com', true, '5555555555'), '1234567890');
+  assert.equal(resolveNumericPlayerId(true, null), '1234567890');
+  assert.equal(resolveNumericPlayerId(true, '5555555555'), '1234567890');
 
   const seen = new Set<string>([ADMIN_NUMERIC_ID]);
   for (let i = 0; i < 200; i++) {
@@ -113,7 +122,7 @@ test('[Gmail Test 10/10] 10-digit numeric IDs (Admin=1234567890, unique players)
     seen.add(id);
   }
   // Regular user trying to keep admin ID gets regenerated random 10-digit ID
-  const nonAdminId = resolveNumericPlayerId('player@gmail.com', true, ADMIN_NUMERIC_ID);
+  const nonAdminId = resolveNumericPlayerId(false, ADMIN_NUMERIC_ID);
   assert.equal(isValidNumericPlayerId(nonAdminId), true);
   assert.notEqual(nonAdminId, ADMIN_NUMERIC_ID);
 
