@@ -59,6 +59,8 @@ import { ZONES, getMapWindingRoadX, getNearestHighwayLine } from '../game/worldD
 import { getCosmicRoadCenterX } from '../game/cosmicFrontier';
 import { AdminNameBadge } from './AdminNameBadge';
 import { WalkingHud } from './WalkingHud';
+import { getHudPlacementStyle, HUD_ELEMENT_METAS, mergeHudElements } from '../game/hudLayoutEditor';
+import { UnifiedHudElement, UnifiedHudRenderData } from './UnifiedHudElements';
 
 interface DrivingHudProps {
   hud: HudSnapshot;
@@ -762,6 +764,32 @@ export const DrivingHud: React.FC<DrivingHudProps> = React.memo(({
       };
   const effectiveBtnScale = controls.buttonSize * hudLayout.scale;
   const elMap = hudLayout.elements;
+  const useUnifiedHud = Boolean(
+    !isHelicopter &&
+      !isAircraft &&
+      !hud.uiHidden &&
+      elMap &&
+      Object.keys(elMap).length > 0,
+  );
+  const unifiedElements = useUnifiedHud ? mergeHudElements(elMap) : null;
+  const unifiedHudData: UnifiedHudRenderData = {
+    speedText: showPrimaryKms
+      ? (hud.speedKmh / 3600).toFixed(hud.speedKmh >= 36_000_000 ? 0 : 1)
+      : Math.round(hud.speedKmh).toLocaleString(),
+    speedUnit: showPrimaryKms ? 'KM/S' : 'KM/H',
+    gearLabel,
+    distanceKmText: hud.distanceKm.toFixed(2),
+    timerText: apState.active
+      ? formatStopwatchDuration(apState.elapsedSec)
+      : formatStopwatchDuration(hud.multiplayer.race?.elapsedSec ?? hud.aiCircuitRace?.elapsedSec ?? 0),
+    hpPct: hud.lockedHp !== null ? 100 : 100,
+    nitroPct: hud.nitroEnergy,
+    rpmPct,
+    nitroActive: hud.nitroActive,
+    driftActive: hud.isDrifting,
+    minimapHeadingDeg: Math.round((-hud.playerHeading * 180) / Math.PI),
+    isEditor: false,
+  };
   const steerEl = elMap?.steer_left;
   const gasEl = elMap?.gas;
   const miniEl = elMap?.minimap;
@@ -816,6 +844,74 @@ export const DrivingHud: React.FC<DrivingHudProps> = React.memo(({
           className="fixed inset-0 pointer-events-none border-4 border-red-500/70"
           style={{ opacity: hud.damageFlash * 0.65 }}
         />
+      )}
+
+      {/* UNIFIED CUSTOM HUD LAYER — Exact 1:1 shared rendering with HUD Layout Editor */}
+      {useUnifiedHud && unifiedElements && (
+        <div
+          data-testid="unified-hud-gameplay-layer"
+          className="fixed inset-0 z-30 pointer-events-none"
+        >
+          {HUD_ELEMENT_METAS.map((meta) => {
+            const p = unifiedElements[meta.id];
+            if (!p.visible) return null;
+            const style = getHudPlacementStyle(p, { isEditor: false });
+            const bindAction = (
+              action: keyof ControlInputs,
+            ) => ({
+              onPointerDown: (e: React.PointerEvent) => {
+                e.stopPropagation();
+                (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
+                onTouchInput(action, true);
+              },
+              onPointerUp: (e: React.PointerEvent) => {
+                e.stopPropagation();
+                onTouchInput(action, false);
+              },
+              onPointerCancel: () => onTouchInput(action, false),
+              onPointerLeave: () => onTouchInput(action, false),
+            });
+
+            const controlHandlers =
+              meta.id === 'steer_left'
+                ? bindAction('left')
+                : meta.id === 'steer_right'
+                  ? bindAction('right')
+                  : meta.id === 'gas'
+                    ? bindAction('accelerate')
+                    : meta.id === 'brake'
+                      ? bindAction('brake')
+                      : meta.id === 'reverse'
+                        ? bindAction('reverse')
+                        : meta.id === 'nitro'
+                          ? bindAction('nitro')
+                          : meta.id === 'drift'
+                            ? bindAction('drift')
+                            : meta.id === 'camera'
+                              ? { onClick: () => onCycleCamera() }
+                              : meta.id === 'pause'
+                                ? { onClick: () => onPause() }
+                                : {};
+
+            const isInteractive =
+              meta.group === 'controls' || meta.id === 'camera' || meta.id === 'pause';
+
+            return (
+              <div
+                key={meta.id}
+                data-testid={`hud-gameplay-item-${meta.id}`}
+                style={style}
+                className={`absolute ${isInteractive ? 'pointer-events-auto' : 'pointer-events-none'}`}
+              >
+                <UnifiedHudElement
+                  id={meta.id}
+                  data={unifiedHudData}
+                  {...controlHandlers}
+                />
+              </div>
+            );
+          })}
+        </div>
       )}
 
       {/* HYPERDRIVER X-14 Progressive High-Speed Radial Motion Streaks & Cyan Edge Glow */}
@@ -1334,7 +1430,7 @@ export const DrivingHud: React.FC<DrivingHudProps> = React.memo(({
       {/* TOP-LEFT FIXED CLUSTER: Flush Minimap + Reset + Distance KM + Chat + Zone */}
       <div
         data-testid="hud-top-left-anchor"
-        className={`fixed top-2.5 sm:top-3.5 ${
+        className={`${useUnifiedHud ? 'hidden' : ''} fixed top-2.5 sm:top-3.5 ${
           hudLayout.minimapCorner === 'top-right'
             ? 'right-2.5 sm:right-3.5 flex-row-reverse'
             : 'left-2.5 sm:left-3.5'
@@ -2228,7 +2324,7 @@ export const DrivingHud: React.FC<DrivingHudProps> = React.memo(({
       {/* TOP-RIGHT FIXED UTILITY CONTROLS */}
       <div
         data-testid="hud-top-right-anchor"
-        className={`fixed top-2.5 sm:top-3.5 ${
+        className={`${useUnifiedHud ? 'hidden' : ''} fixed top-2.5 sm:top-3.5 ${
           hudLayout.minimapCorner === 'top-right'
             ? 'left-2.5 sm:left-3.5'
             : 'right-2.5 sm:right-3.5'
@@ -2502,7 +2598,7 @@ export const DrivingHud: React.FC<DrivingHudProps> = React.memo(({
 
       {/* BOTTOM ROW: Left Controls | Center Speedometer (KM/H) | Right Controls */}
       <div
-        className={`relative z-10 flex items-end justify-between gap-2 pb-0.5 ${
+        className={`${useUnifiedHud ? 'hidden' : ''} relative z-10 flex items-end justify-between gap-2 pb-0.5 ${
           hudLayout.swapSides ? 'flex-row-reverse' : ''
         }`}
       >

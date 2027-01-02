@@ -167,6 +167,7 @@ export interface HudLayoutConfig {
   pedalsOffsetX: number; // -60 to +60 px
   swapSides: boolean;
   elements?: Partial<Record<HudElementId, HudElementPlacement>>;
+  savedAt?: number;
 }
 
 export interface TimerAutopilotState {
@@ -290,6 +291,10 @@ export interface PerformanceSettings {
   ambientOcclusion?: boolean;
   roadReflections?: RoadReflectionMode;
   skyDetail?: SkyDetailMode;
+  preloadDistanceEnabled?: boolean;
+  preloadDistancePct?: number; // 5..100 step 5
+  preloadLookAheadSec?: number; // default 5s
+  potatoMode?: boolean;
 }
 
 export type SpeedUnitMode = 'auto' | 'kmh' | 'kms';

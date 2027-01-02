@@ -153,6 +153,34 @@ export class PedestrianSystem {
     agent.speed = agent.state === 'walk' ? agent.baseSpeed : 0;
   }
 
+  public applySonicBoomShockwave(
+    originX: number,
+    originZ: number,
+    radiusMeters = 6.0,
+  ): number {
+    const rSq = radiusMeters * radiusMeters;
+    let knocked = 0;
+    for (let i = 0; i < this.agents.length; i++) {
+      const a = this.agents[i];
+      if (!a.active) continue;
+      const dx = a.x - originX;
+      const dz = a.z - originZ;
+      const dSq = dx * dx + dz * dz;
+      if (dSq > rSq) continue;
+      const dist = Math.max(0.25, Math.sqrt(dSq));
+      const nx = dx / dist;
+      const nz = dz / dist;
+      const pushDist = 9 + (1 - dist / Math.max(1, radiusMeters)) * 8;
+      a.x += nx * pushDist;
+      a.z += nz * pushDist * 0.55;
+      a.state = 'avoid';
+      a.stateTimer = 3.2;
+      a.speed = 0;
+      knocked++;
+    }
+    return knocked;
+  }
+
   public update(
     vehicle: VehicleDynamicState,
     dt: number,

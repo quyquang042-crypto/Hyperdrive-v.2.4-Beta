@@ -763,60 +763,52 @@ export function stepVehiclePhysics(
             const cappedImpact = Math.min(95, normalImpact);
             maxCollisionImpulse = Math.max(maxCollisionImpulse, cappedImpact * 0.85);
 
-            // Physical guardrail deflection with smooth tangential conservation (no 99% speed crush)
+            // Realistic damped guardrail/obstacle deflection (no bouncy rubber-ball rebound)
             const bounce = glancing
-              ? 0.36
-              : Math.max(0.24, 0.56 - Math.min(0.28, (normalImpact - 60) * 0.002));
-            const tangDamp = glancing ? 0.95 : 0.84;
+              ? 0.12
+              : Math.max(0.08, 0.2 - Math.min(0.1, (normalImpact - 40) * 0.0015));
+            const tangDamp = glancing ? 0.94 : 0.78;
             const tx = -nz;
             const tz = nx;
             const vt = vx * tx + vz * tz;
-            const vnAfter = Math.min(42, Math.max(cappedImpact * bounce, totalSpd > 6 ? 3.2 : 0));
+            const vnAfter = Math.min(14, cappedImpact * bounce);
             const vtAfter = vt * tangDamp;
             vx = nx * vnAfter + tx * vtAfter;
             vz = nz * vnAfter + tz * vtAfter;
 
-            const energyKeep = glancing ? 0.96 : 0.78;
+            const energyKeep = glancing ? 0.95 : 0.72;
             vx *= energyKeep;
             vz *= energyKeep;
 
-            const spinSign = dx * vz - dz * vx >= 0 ? 1 : -1;
+            // Compute exact local-space impact vector for varied, physically accurate crash poses
+            const localHitFwd = nx * nFwdX + nz * nFwdZ;
+            const localHitRight = nx * nRightX + nz * nRightZ;
+            const leverCross = dx * vz - dz * vx;
+            const spinSign = leverCross >= 0 ? 1 : -1;
+            const impactMag = Math.min(1.0, cappedImpact / 65);
+            const sideBias = Math.abs(localHitRight) > 0.15 ? Math.sign(localHitRight) : spinSign;
+
             angularVelocity = Math.max(
-              -2.6,
-              Math.min(2.6, angularVelocity + spinSign * Math.min(1.8, cappedImpact * 0.055)),
+              -2.8,
+              Math.min(2.8, angularVelocity + spinSign * (0.35 + impactMag * 1.45)),
             );
 
-            if (extremePhysics && !glancing && normalImpact > 16.0) {
-              const speedFactor = Math.min(1.4, Math.max(0.5, totalSpd / 60));
-              const launchBase = Math.min(7.2, (cappedImpact - 12) * 0.11 * (0.7 + speedFactor * 0.3));
-              vy = Math.min(9.5, Math.max(vy, Math.max(1.6, launchBase)));
-              y = Math.max(y, getGroundHeight(x, z, mapId) + 0.14);
-              grounded = false;
-
-              // Controlled suspension jolt on wall impacts — NEVER flips car 90° nose-down into ground
-              const hitFromFront = (nx * nFwdX + nz * nFwdZ) < -0.25;
-              const pitchTorque = (hitFromFront ? -1 : 0.7) * Math.min(1.05, (cappedImpact - 12) * 0.018 * speedFactor);
-              const rollTorque = spinSign * Math.min(1.25, (cappedImpact - 12) * 0.022 * speedFactor);
-              airPitchRate = Math.max(-1.6, Math.min(1.6, airPitchRate + pitchTorque));
-              airRollRate = Math.max(-1.9, Math.min(1.9, airRollRate + rollTorque));
-              angularVelocity = Math.max(
-                -2.6,
-                Math.min(2.6, angularVelocity + spinSign * Math.min(1.4, cappedImpact * 0.045)),
-              );
-            } else if (!glancing && normalImpact > 18.0) {
-              vy = Math.max(vy, Math.min(4.8, (cappedImpact - 12) * 0.09));
-              y = Math.max(y, getGroundHeight(x, z, mapId) + 0.1);
+            // Only allow subtle suspension hop on severe head-on impacts — never bounce like a ball
+            if (!glancing && normalImpact > 34.0) {
+              const mildHop = Math.min(1.8, (normalImpact - 32) * 0.032);
+              vy = Math.max(vy, mildHop);
+              y = Math.max(y, getGroundHeight(x, z, mapId) + 0.04);
               grounded = false;
             }
-            bodyRoll = Math.max(
-              -0.08,
-              Math.min(0.08, bodyRoll + spinSign * Math.min(0.05, cappedImpact * 0.0028)),
-            );
+
+            // Dynamic asymmetric pitch/roll pose driven by true collision side, angle & speed
+            const pitchKick = (localHitFwd < -0.15 ? -1 : localHitFwd > 0.15 ? 0.85 : -0.25) * (0.04 + impactMag * 0.12);
+            const rollKick = sideBias * (0.05 + Math.abs(localHitRight) * 0.08 + impactMag * 0.09);
+            airPitchRate = Math.max(-1.4, Math.min(1.4, airPitchRate + pitchKick * 5.2));
+            airRollRate = Math.max(-1.6, Math.min(1.6, airRollRate + rollKick * 5.8));
+            bodyRoll = Math.max(-0.18, Math.min(0.18, bodyRoll + rollKick));
             if (!isSscThrust) {
-              bodyPitch = Math.max(
-                -0.065,
-                Math.min(0.065, bodyPitch - Math.min(0.04, cappedImpact * 0.0022)),
-              );
+              bodyPitch = Math.max(-0.16, Math.min(0.16, bodyPitch + pitchKick));
             }
 
             forwardSpeed = vx * nFwdX + vz * nFwdZ;
@@ -918,30 +910,30 @@ export function stepVehiclePhysics(
         }
 
         if (extremePhysics && wasAirborne) {
-          // Clean upright/two-wheel landing absorption with zero upside-down ground-trap glitch
-          if (absCosR < 0.9 || absCosP < 0.9) {
+          // Firm coilover suspension landing absorption (eliminates rubber-ball hopping)
+          if (absCosR < 0.92 || absCosP < 0.92) {
             const tiltSign = Math.sin(airRoll) >= 0 ? 1 : -1;
             const pitchSign = Math.sin(airPitch) >= 0 ? 1 : -1;
             airRollRate -= tiltSign * Math.min(3.5, 1.5 + impactSpeed * 0.12);
             airPitchRate -= pitchSign * Math.min(3.2, 1.4 + impactSpeed * 0.1);
           }
-          if (impactSpeed > 9.5) {
-            y = groundY + 0.1;
-            vy = Math.min(10, impactSpeed * 0.24);
+          if (impactSpeed > 28.0) {
+            y = groundY + 0.04;
+            vy = Math.min(1.4, (impactSpeed - 26) * 0.06);
             grounded = false;
-            airPitchRate *= 0.35;
-            airRollRate *= 0.35;
+            airPitchRate *= 0.25;
+            airRollRate *= 0.25;
           } else {
             y = groundY;
             vy = 0;
             grounded = true;
-            airPitchRate *= 0.2;
-            airRollRate *= 0.2;
+            airPitchRate *= 0.12;
+            airRollRate *= 0.12;
           }
         } else {
-          if (wasAirborne && impactSpeed > 13.5) {
-            y = groundY + 0.09;
-            vy = impactSpeed * 0.22;
+          if (wasAirborne && impactSpeed > 32.0) {
+            y = groundY + 0.04;
+            vy = Math.min(1.2, (impactSpeed - 30) * 0.05);
             grounded = false;
           } else {
             y = groundY;
@@ -1308,14 +1300,14 @@ export function resolveNpcCollisions(
       const pNpc = m2 * Math.hypot(a.vx, a.vz);
       const momentumRatio = pPlayer / Math.max(1, pPlayer + pNpc);
 
-      // Restitution impulse conserving linear momentum: J = -(1 + e) * vRelN / (invM1 + invM2)
-      const restitution = Math.min(0.82, 0.58 + Math.min(0.24, closingSpeed / 120));
+      // Damped realistic 2-body restitution impulse (no pinball bouncing!)
+      const restitution = Math.min(0.36, 0.2 + Math.min(0.16, closingSpeed / 160));
       const normalImpulse = ((1 + restitution) * closingSpeed) / invSum;
 
       // Tangential friction impulse for glancing-angle deflection
       const frictionImpulse = Math.max(
-        -normalImpulse * 0.28,
-        Math.min(normalImpulse * 0.28, -vRelT / invSum),
+        -normalImpulse * 0.32,
+        Math.min(normalImpulse * 0.32, -vRelT / invSum),
       );
 
       const jx = normalImpulse * nx + frictionImpulse * tx;
@@ -1326,12 +1318,12 @@ export function resolveNpcCollisions(
       a.vx -= jx * invM2;
       a.vz -= jz * invM2;
 
-      // Angular torque proportional to off-center lever arm & momentum ratio (capped for 2,400 km/h stability)
+      // Angular torque proportional to off-center lever arm & momentum ratio
       const leverCross = nLocalX * lz - nLocalZ * lx;
       const torqueSign = Math.sign(leverCross) || 1;
       const leverMag = Math.min(2.2, Math.abs(leverCross) + 0.45);
       const npcSpinDelta = Math.min(9, (normalImpulse * invM2 * leverMag * (0.4 + momentumRatio * 0.6)) * 0.22);
-      const playerSpinDelta = Math.min(2.6, (normalImpulse * invM1 * leverMag * (1.2 - momentumRatio * 0.8)) * 0.055);
+      const playerSpinDelta = Math.min(2.8, (normalImpulse * invM1 * leverMag * (1.2 - momentumRatio * 0.8)) * 0.075);
 
       a.yawRate = Math.max(-10, Math.min(10, a.yawRate - torqueSign * npcSpinDelta));
       player.angularVelocity = Math.max(
@@ -1339,15 +1331,15 @@ export function resolveNpcCollisions(
         Math.min(3.2, player.angularVelocity + torqueSign * playerSpinDelta),
       );
 
-      // Vertical hop & suspension pitch/roll reaction
-      if (closingSpeed > 14) {
-        a.vy = Math.min(16, Math.max(a.vy ?? 0, (closingSpeed * momentumRatio) * 0.16));
+      // Keep player firmly grounded on car-to-car impacts while letting lighter NPCs lift slightly
+      if (closingSpeed > 18) {
+        a.vy = Math.min(10, Math.max(a.vy ?? 0, closingSpeed * momentumRatio * 0.12));
       }
-      if (closingSpeed > 22 && momentumRatio < 0.45) {
-        player.vy = Math.max(player.vy, Math.min(7.5, closingSpeed * (1 - momentumRatio) * 0.09));
+      if (closingSpeed > 38 && momentumRatio < 0.35) {
+        player.vy = Math.max(player.vy, Math.min(1.8, (closingSpeed - 34) * 0.045));
       }
 
-      // Suspension reaction jolt on player chassis
+      // Dynamic asymmetric suspension reaction pose on player chassis
       const fwdX = -Math.sin(player.heading);
       const fwdZ = -Math.cos(player.heading);
       const rightX = Math.cos(player.heading);
@@ -1355,11 +1347,11 @@ export function resolveNpcCollisions(
       const impulseFwd = (jx * fwdX + jz * fwdZ) * invM1;
       const impulseRight = (jx * rightX + jz * rightZ) * invM1;
       if (playerMassKg < 9000) {
-        player.bodyPitch = Math.max(-0.075, Math.min(0.075, player.bodyPitch - impulseFwd * 0.0022));
+        player.bodyPitch = Math.max(-0.16, Math.min(0.16, player.bodyPitch - impulseFwd * 0.0042));
       } else {
         player.bodyPitch = 0;
       }
-      player.bodyRoll = Math.max(-0.085, Math.min(0.085, player.bodyRoll + impulseRight * 0.0028));
+      player.bodyRoll = Math.max(-0.18, Math.min(0.18, player.bodyRoll + impulseRight * 0.0048 + torqueSign * 0.035));
 
       a.hitTimer = Math.max(a.hitTimer, Math.min(3.4, 1.4 + closingSpeed * 0.04));
 

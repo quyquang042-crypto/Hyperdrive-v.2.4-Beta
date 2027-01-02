@@ -652,6 +652,34 @@ export class TrafficSystem {
     return true;
   }
 
+  public applySonicBoomShockwave(
+    originX: number,
+    originZ: number,
+    radiusMeters = 6.0,
+  ): number {
+    const rSq = radiusMeters * radiusMeters;
+    let knocked = 0;
+    for (let i = 0; i < this.agents.length; i++) {
+      const a = this.agents[i];
+      const dx = a.x - originX;
+      const dz = a.z - originZ;
+      const dSq = dx * dx + dz * dz;
+      if (dSq > rSq) continue;
+      const dist = Math.max(0.25, Math.sqrt(dSq));
+      const nx = dx / dist;
+      const nz = dz / dist;
+      const strength = 1 - dist / Math.max(1, radiusMeters);
+      const launchSpeed = 28 + strength * 36;
+      a.vx += nx * launchSpeed;
+      a.vz += nz * launchSpeed * 0.65;
+      a.vy = Math.max(a.vy ?? 0, 5.5 + strength * 7.5);
+      a.yawRate += (nx >= 0 ? 1 : -1) * (4.5 + strength * 5.0);
+      a.hitTimer = Math.max(a.hitTimer, 2.8);
+      knocked++;
+    }
+    return knocked;
+  }
+
   public getNearbyTrafficTargets(
     px: number,
     pz: number,

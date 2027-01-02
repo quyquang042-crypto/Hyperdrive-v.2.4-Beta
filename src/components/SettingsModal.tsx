@@ -17,6 +17,12 @@ import {
 import { MUSIC_TRACKS } from '../game/audioManager';
 import { DEFAULT_HUD_LAYOUT } from '../game/saveSystem';
 import {
+  computePreloadRadiusMeters,
+  DEFAULT_PRELOAD_LOOKAHEAD_SEC,
+  DEFAULT_PRELOAD_PCT,
+  snapPreloadMilestone,
+} from '../game/graphicsOptimization';
+import {
   AdminSpeedTier,
   AdminState,
   DynamicQualityMode,
@@ -488,6 +494,138 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       </button>
                     ))}
                   </div>
+                </div>
+              </div>
+
+              {/* Independent Preload Distance System */}
+              <div
+                data-testid="preload-distance-panel"
+                className="p-2.5 rounded-lg bg-zinc-950 border border-cyan-500/35 space-y-2"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="font-semibold text-cyan-200 flex items-center gap-1.5 text-xs">
+                      <span>PRELOAD DISTANCE</span>
+                    </div>
+                    <p className="text-[10.5px] text-zinc-400 leading-snug mt-0.5">
+                      Tải trước môi trường xung quanh (mọi hướng) dựa trên tốc độ xe hiện tại để giảm pop-in.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    data-testid="toggle-preload-distance"
+                    onClick={() =>
+                      onUpdateSettings({
+                        ...settings,
+                        performance: {
+                          ...settings.performance,
+                          preloadDistanceEnabled: !settings.performance.preloadDistanceEnabled,
+                        },
+                      })
+                    }
+                    className={`px-3 py-1.5 rounded-lg border text-[11px] font-bold cursor-pointer shrink-0 whitespace-nowrap transition-colors ${
+                      settings.performance.preloadDistanceEnabled
+                        ? 'bg-cyan-400 text-slate-950 border-cyan-300'
+                        : 'bg-zinc-900 text-zinc-400 border-zinc-700'
+                    }`}
+                  >
+                    {settings.performance.preloadDistanceEnabled ? 'ON' : 'OFF'}
+                  </button>
+                </div>
+
+                {settings.performance.preloadDistanceEnabled && (
+                  <div className="pt-2 border-t border-zinc-800 space-y-2">
+                    <div className="flex items-center justify-between text-[11px]">
+                      <span className="text-zinc-300 font-medium">Mức tải trước xung quanh</span>
+                      <span className="font-mono-tabular font-bold text-cyan-300">
+                        {snapPreloadMilestone(settings.performance.preloadDistancePct ?? DEFAULT_PRELOAD_PCT)}%
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      data-testid="preload-distance-slider"
+                      min={5}
+                      max={100}
+                      step={5}
+                      value={snapPreloadMilestone(settings.performance.preloadDistancePct ?? DEFAULT_PRELOAD_PCT)}
+                      onChange={(e) =>
+                        onUpdateSettings({
+                          ...settings,
+                          performance: {
+                            ...settings.performance,
+                            preloadDistancePct: snapPreloadMilestone(Number(e.target.value)),
+                          },
+                        })
+                      }
+                      className="w-full accent-cyan-400"
+                    />
+                    <div className="grid grid-cols-3 gap-1.5 text-[10px] font-mono-tabular text-zinc-400">
+                      <span>
+                        100 km/h: ≈
+                        {computePreloadRadiusMeters(
+                          100,
+                          settings.performance.preloadDistancePct ?? DEFAULT_PRELOAD_PCT,
+                          settings.performance.preloadLookAheadSec ?? DEFAULT_PRELOAD_LOOKAHEAD_SEC,
+                        )}
+                        m
+                      </span>
+                      <span>
+                        500 km/h: ≈
+                        {computePreloadRadiusMeters(
+                          500,
+                          settings.performance.preloadDistancePct ?? DEFAULT_PRELOAD_PCT,
+                          settings.performance.preloadLookAheadSec ?? DEFAULT_PRELOAD_LOOKAHEAD_SEC,
+                        )}
+                        m
+                      </span>
+                      <span>
+                        1000 km/h: ≈
+                        {computePreloadRadiusMeters(
+                          1000,
+                          settings.performance.preloadDistancePct ?? DEFAULT_PRELOAD_PCT,
+                          settings.performance.preloadLookAheadSec ?? DEFAULT_PRELOAD_LOOKAHEAD_SEC,
+                        )}
+                        m
+                      </span>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Independent Potato Mode — Extreme Performance Graphics */}
+              <div
+                data-testid="potato-mode-panel"
+                className="p-2.5 rounded-lg bg-zinc-950 border border-amber-500/35 space-y-1.5"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="font-semibold text-amber-300 flex items-center gap-1.5 text-xs">
+                      <span>POTATO MODE</span>
+                    </div>
+                    <p className="text-[10.5px] text-zinc-400 leading-snug mt-0.5">
+                      Giảm mạnh đồ họa (độ phân giải, bóng đổ, hậu kỳ, hạt hiệu ứng) để ưu tiên 60 FPS mượt mà. Không thay đổi vật lý hay điều khiển xe.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    data-testid="toggle-potato-mode"
+                    onClick={() =>
+                      onUpdateSettings({
+                        ...settings,
+                        performance: {
+                          ...settings.performance,
+                          potatoMode: !settings.performance.potatoMode,
+                        },
+                      })
+                    }
+                    className={`px-3 py-1.5 rounded-lg border text-[11px] font-bold cursor-pointer shrink-0 whitespace-nowrap transition-colors ${
+                      settings.performance.potatoMode
+                        ? 'bg-amber-400 text-slate-950 border-amber-300'
+                        : 'bg-zinc-900 text-zinc-400 border-zinc-700'
+                    }`}
+                  >
+                    {settings.performance.potatoMode ? 'ON' : 'OFF'}
+                  </button>
                 </div>
               </div>
 

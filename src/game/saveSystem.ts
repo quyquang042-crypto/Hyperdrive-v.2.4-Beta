@@ -13,6 +13,8 @@ import {
 } from './types';
 import { isVehicleUnlocked, VEHICLES } from './vehiclesData';
 import { normalizeVehicleUpgrades, VehicleUpgrades } from './vehicleUpgrades';
+import { mergeHudElements } from './hudLayoutEditor';
+import { DEFAULT_PRELOAD_LOOKAHEAD_SEC, DEFAULT_PRELOAD_PCT, snapPreloadMilestone } from './graphicsOptimization';
 
 const STORAGE_KEYS = {
   settings: 'hyperdrive_settings_v2',
@@ -73,6 +75,10 @@ export const DEFAULT_SETTINGS: GameSettings = {
     ambientOcclusion: true,
     roadReflections: 'low',
     skyDetail: 'cinematic',
+    preloadDistanceEnabled: false,
+    preloadDistancePct: DEFAULT_PRELOAD_PCT,
+    preloadLookAheadSec: DEFAULT_PRELOAD_LOOKAHEAD_SEC,
+    potatoMode: false,
   },
   audio: {
     masterVolume: 0.75,
@@ -174,6 +180,9 @@ export function loadSettings(): GameSettings {
       ? Math.max(-60, Math.min(60, Math.round(hl.pedalsOffsetX)))
       : 0;
     hl.swapSides = Boolean(hl.swapSides);
+    if (parsed.controls?.hudLayout?.elements && typeof parsed.controls.hudLayout.elements === 'object') {
+      hl.elements = mergeHudElements(parsed.controls.hudLayout.elements);
+    }
     if (
       typeof controls.steeringSensitivity !== 'number' ||
       !Number.isFinite(controls.steeringSensitivity)
@@ -251,6 +260,16 @@ export function loadSettings(): GameSettings {
     ) {
       perf.anisotropicFiltering = '8x';
     }
+    perf.preloadDistanceEnabled = Boolean(parsed.performance?.preloadDistanceEnabled);
+    perf.preloadDistancePct = snapPreloadMilestone(
+      parsed.performance?.preloadDistancePct ?? DEFAULT_PRELOAD_PCT,
+    );
+    perf.preloadLookAheadSec =
+      typeof parsed.performance?.preloadLookAheadSec === 'number' &&
+      Number.isFinite(parsed.performance.preloadLookAheadSec)
+        ? Math.max(1, Math.min(15, Math.round(parsed.performance.preloadLookAheadSec)))
+        : DEFAULT_PRELOAD_LOOKAHEAD_SEC;
+    perf.potatoMode = Boolean(parsed.performance?.potatoMode);
     const rawMusic = parsed.audio?.musicStyle;
     const parsedMusicStyle: MusicStyleId =
       rawMusic === 'beyond_limits' || rawMusic === 'custom_dash' || rawMusic === 'hypersong'
@@ -296,11 +315,14 @@ export function loadSettings(): GameSettings {
   }
 }
 
-export function saveSettings(settings: GameSettings): void {
+export function saveSettings(settings: GameSettings): boolean {
   try {
-    localStorage.setItem(STORAGE_KEYS.settings, JSON.stringify(settings));
+    const serialized = JSON.stringify(settings);
+    localStorage.setItem(STORAGE_KEYS.settings, serialized);
+    const check = localStorage.getItem(STORAGE_KEYS.settings);
+    return check === serialized;
   } catch {
-    // Ignore storage quota errors
+    return false;
   }
 }
 

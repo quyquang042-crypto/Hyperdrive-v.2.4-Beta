@@ -119,6 +119,11 @@ import {
   evaluateSonicMilestones,
   SonicBoomShockwaveVisual,
 } from './sonicBoomSystem';
+import {
+  computePreloadRadiusMeters,
+  getViewDistanceRangeMeters,
+  resolveEffectiveGraphicsConfig,
+} from './graphicsOptimization';
 import { GarageShowroom } from './garageShowroom';
 import { SpaceTravelRenderer } from './spaceTravelRenderer';
 import {
@@ -237,6 +242,7 @@ export class GameEngine {
   private garageRevealScale = 1.0;
   private garageRevealLiftY = 0;
   private garageAutoRotateEnabled = true;
+  private machTrafficTimer = 0;
   private modeTracker: ModeRuntimeTracker = createModeTracker('free_drive', 0, 'horizon_valley');
 
   private keyInputs: ControlInputs = {
@@ -713,8 +719,12 @@ export class GameEngine {
 
   private computeTargetDpr(): number {
     if (this.isSoftwareGl) return 1;
+    const eff = resolveEffectiveGraphicsConfig(this.settings.performance);
+    if (eff.potatoMode) {
+      return 0.65;
+    }
     const preset = this.settings.performance.preset;
-    const userScale = Math.max(0.6, Math.min(1.0, this.settings.performance.resolutionScale || 1.0));
+    const userScale = Math.max(0.6, Math.min(1.0, eff.resolutionScale || 1.0));
     const mobile = this.isMobileGpu();
     const maxDpr = mobile
       ? preset === 'ultra'
@@ -726,42 +736,33 @@ export class GameEngine {
             : preset === 'low'
               ? 1.0
               : 0.85
-      : preset === 'ultra'
-        ? 2.0
-        : preset === 'high' || preset === 'custom'
-          ? 1.75
-          : preset === 'medium'
-            ? 1.5
-            : preset === 'low'
-              ? 1.25
-              : 1.0;
+      : eff.maxDpr;
     const nativeCap = Math.min(window.devicePixelRatio || 1, maxDpr);
     const effScale = preset === 'ultra' ? 1.0 : userScale;
-    return Math.max(0.75, nativeCap * effScale);
+    return Math.max(0.65, nativeCap * effScale);
   }
 
   private syncUltraAndGraphicsState(): void {
     const preset = this.settings.performance.preset;
-    const isUltra = preset === 'ultra';
-    const isSuperOpt = preset === 'super_optimized';
+    const eff = resolveEffectiveGraphicsConfig(this.settings.performance);
+    const isUltra = preset === 'ultra' && !eff.potatoMode;
+    const isSuperOpt = preset === 'super_optimized' || eff.potatoMode;
     const qualityScale = getUltraQualityFactor(preset, this.adminState.enabled);
-    const viewMult = getEffectiveViewDistanceMultiplier(preset);
+    const viewMult = eff.potatoMode ? 0.65 : getEffectiveViewDistanceMultiplier(preset);
     const nearFrontier = isDeepFrontier(this.vehicleState.x, this.vehicleState.z);
     this.lastDeepFrontierState = nearFrontier;
 
-    const ultraDist = this.settings.performance.viewDistance === 'ultra';
-    const farDist = this.settings.performance.viewDistance === 'far';
+    const viewRange = getViewDistanceRangeMeters(
+      this.settings.performance.viewDistance,
+      eff.potatoMode,
+    );
     const isCosmicOrSpace = this.mapId === 'cosmic_frontier' || this.spaceTravelRuntime.active;
     const targetFar = nearFrontier
       ? 36000
       : isCosmicOrSpace
         ? Math.max(14000, Math.round(9200 * viewMult))
-        : ultraDist
-          ? Math.max(12000, Math.round(12000 * viewMult))
-          : farDist
-            ? Math.max(6000, Math.round(6000 * viewMult))
-            : Math.max(4200, Math.round(4200 * viewMult));
-    if (Math.abs(targetFar - this.lastFarPlane) > 50) {
+        : viewRange.cameraFar;
+    if (Math.abs(targetFar - this.lastFarPlane) > 40) {
       this.lastFarPlane = targetFar;
       this.camera.far = targetFar;
       this.camera.updateProjectionMatrix();
@@ -774,22 +775,37 @@ export class GameEngine {
     if (!this.isSoftwareGl) {
       this.lastAdaptiveScale = isUltra
         ? 1.0
-        : isSuperOpt
-          ? Math.min(0.85, this.settings.performance.resolutionScale)
-          : this.settings.performance.resolutionScale;
+        : eff.potatoMode
+          ? 0.65
+          : isSuperOpt
+            ? Math.min(0.85, this.settings.performance.resolutionScale)
+            : this.settings.performance.resolutionScale;
       if (Math.abs(dpr - this.currentPixelRatio) >= 0.025) {
         this.currentPixelRatio = dpr;
         this.renderer.setPixelRatio(dpr);
       }
-      const shadowsOn = !isSuperOpt && (isUltra || this.settings.performance.shadowQuality !== 'off');
-      this.renderer.shadowMap.enabled = shadowsOn;
+      this.renderer.shadowMap.enabled = eff.shadowsEnabled;
       this.renderer.shadowMap.type = isUltra ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
     }
-    this.renderer.toneMappingExposure = isUltra ? 1.02 : 1.12;
+    this.renderer.toneMappingExposure = eff.potatoMode ? 1.15 : isUltra ? 1.02 : 1.12;
 
     this.world.setPerformanceMode(isSuperOpt);
+    this.world.setPreloadConfig(
+      eff.preloadEnabled,
+      eff.preloadEnabled
+        ? computePreloadRadiusMeters(
+            this.vehicleState.speedKmh,
+            eff.preloadPct,
+            eff.preloadLookAheadSec,
+          )
+        : 0,
+    );
     this.weather.setSuperOptimized(isSuperOpt);
-    this.weather.setUltraLighting(isUltra && !isSuperOpt, qualityScale, this.settings.performance.shadowQuality);
+    this.weather.setUltraLighting(
+      isUltra && !isSuperOpt,
+      qualityScale,
+      eff.potatoMode ? 'off' : this.settings.performance.shadowQuality,
+    );
     this.weather.applyEnvironment(
       this.scene,
       this.settings.gameplay.weather,
@@ -799,27 +815,31 @@ export class GameEngine {
       viewMult,
       nearFrontier,
     );
+    // Synchronize linear Fog near/far strictly with View Distance setting so distant geometry visibly changes!
+    if (!this.garageShowroomActive && !isCosmicOrSpace && this.scene.fog instanceof THREE.Fog) {
+      this.scene.fog.near = viewRange.fogNear;
+      this.scene.fog.far = viewRange.fogFar;
+    } else if (!this.garageShowroomActive && !isCosmicOrSpace && this.scene.fog instanceof THREE.FogExp2) {
+      this.scene.fog.density = Math.max(0.00008, Math.min(0.0024, 2.2 / Math.max(500, viewRange.fogFar)));
+    }
     this.spaceRenderer.setQuality(
-      this.settings.performance.spaceGraphicsQuality,
-      this.settings.performance.reduceVisualEffects,
+      eff.potatoMode ? 'low' : this.settings.performance.spaceGraphicsQuality,
+      eff.potatoMode || this.settings.performance.reduceVisualEffects,
     );
-    this.cameraCtrl.setCameraEffectsEnabled(this.settings.gameplay.cameraEffectsEnabled);
-    const anisoSetting =
-      this.settings.performance.anisotropicFiltering ?? (isUltra ? '16x' : '8x');
-    const anisoNum =
-      isSuperOpt || anisoSetting === 'off'
-        ? 1
-        : anisoSetting === '16x'
-          ? 16
-          : anisoSetting === '8x'
-            ? 8
-            : 4;
-    this.world.setTextureAnisotropy(anisoNum);
+    this.cameraCtrl.setCameraEffectsEnabled(
+      !eff.potatoMode && this.settings.gameplay.cameraEffectsEnabled,
+    );
+    this.world.setTextureAnisotropy(eff.anisotropy);
     this.carHandles?.setUltraPbr(isUltra, qualityScale);
-    const bloomVal = this.settings.performance.bloomIntensity ?? (isUltra ? 0.6 : 0.45);
-    const sharpenVal = this.settings.performance.sharpeningLevel ?? 0.35;
-    const shaderPreset = this.settings.performance.shaderPreset ?? 'cinematic';
+    const bloomVal = eff.bloomEnabled
+      ? (this.settings.performance.bloomIntensity ?? (isUltra ? 0.6 : 0.45))
+      : 0;
+    const sharpenVal = eff.potatoMode ? 0 : (this.settings.performance.sharpeningLevel ?? 0.35);
+    const shaderPreset = eff.potatoMode
+      ? 'natural'
+      : (this.settings.performance.shaderPreset ?? 'cinematic');
     const postFxWanted =
+      !eff.potatoMode &&
       !isSuperOpt &&
       (isUltra ||
         (preset === 'high' && !this.isMobileGpu()) ||
@@ -3934,6 +3954,34 @@ export class GameEngine {
               envDt,
               this.mapId,
             );
+        if (!this.spaceTravelRuntime.active && !this.isWalking) {
+          // 10% chance every 10 seconds to encounter a 1,235 km/h Mach-1 traffic hypercar
+          this.machTrafficTimer += envDt;
+          if (this.machTrafficTimer >= 10.0) {
+            this.machTrafficTimer -= 10.0;
+            if (Math.random() < 0.1 && this.settings.performance.trafficDensity > 0) {
+              this.traffic.summonNpcAtSpeed(
+                activeX,
+                activeZ,
+                this.vehicleState.heading,
+                1235,
+                this.settings.performance.trafficDensity,
+                this.mapId,
+              );
+            }
+          }
+          // Dynamic speed-based Preload Distance update (all directions)
+          if (this.settings.performance.preloadDistanceEnabled) {
+            const pRadius = computePreloadRadiusMeters(
+              this.vehicleState.speedKmh,
+              this.settings.performance.preloadDistancePct ?? 50,
+              this.settings.performance.preloadLookAheadSec ?? 5,
+            );
+            this.world.setPreloadConfig(true, pRadius);
+          } else {
+            this.world.setPreloadConfig(false, 0);
+          }
+        }
         const worldObs = this.spaceTravelRuntime.active
           ? []
           : this.world.update(
@@ -4713,6 +4761,9 @@ export class GameEngine {
               this.vehicleState.heading,
               sbRes.tier,
             );
+            // Sonic Boom shockwave knocks all NPCs and traffic within 6m off the road!
+            this.traffic.applySonicBoomShockwave(this.vehicleState.x, this.vehicleState.z, 6.0);
+            this.pedestrians.applySonicBoomShockwave(this.vehicleState.x, this.vehicleState.z, 6.0);
           }
           this.sonicBoomFx.update(
             dt,

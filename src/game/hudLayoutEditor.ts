@@ -58,3 +58,38 @@ export function mergeHudElements(
   }
   return base;
 }
+
+export function getHudPlacementStyle(
+  placement: HudElementPlacement,
+  opts?: {
+    isEditor?: boolean;
+    extraScale?: number;
+    globalOpacity?: number;
+  },
+): {
+  left: string;
+  top: string;
+  transform: string;
+  opacity: number;
+  display?: 'none';
+} {
+  const clamped = clampHudPlacement(placement);
+  const scale = clamped.scale * (opts?.extraScale ?? 1);
+  const baseOpacity = clamped.opacity * (opts?.globalOpacity ?? 1);
+  if (!opts?.isEditor && !clamped.visible) {
+    return {
+      left: `${clamped.xPct}%`,
+      top: `${clamped.yPct}%`,
+      transform: `translate(-50%, -50%) scale(${scale})`,
+      opacity: 0,
+      display: 'none',
+    };
+  }
+  return {
+    left: `${clamped.xPct}%`,
+    top: `${clamped.yPct}%`,
+    transform: `translate(-50%, -50%) scale(${scale})`,
+    opacity: clamped.visible ? Math.max(0.05, Math.min(1, baseOpacity)) : 0.28,
+  };
+}
+

@@ -116,6 +116,7 @@ interface Lod0MountainCell {
   peakColorHex: number;
   variant: 0 | 1;
   snowMat: Float32Array | null;
+  hitbox: ObstacleBox;
 }
 
 interface Lod1MountainCell {
@@ -962,6 +963,10 @@ export class WorldStreamingSystem {
   private lastOuterTerrainX = 999999;
   private lastOuterTerrainZ = 999999;
   private superOptimized = false;
+  private preloadEnabled = false;
+  private preloadRadiusMeters = 0;
+  private preloadCursorIdx = 0;
+  private preloadQueueCount = 0;
   private worldHidden = false;
 
   // 2-Level Craggy Mountain LOD Pools (Zero popping!)
@@ -1494,6 +1499,18 @@ export class WorldStreamingSystem {
     this.lastCosmicRoadZ = 999999;
     this.rebuildStaticMapGeometry();
     return this.update(playerX, playerZ, viewDistance, undefined, undefined, elapsed, true);
+  }
+
+  public setPreloadConfig(enabled: boolean, radiusMeters: number): void {
+    this.preloadEnabled = enabled;
+    this.preloadRadiusMeters = Math.max(0, Math.min(2800, radiusMeters));
+    if (!enabled) {
+      this.preloadQueueCount = 0;
+    }
+  }
+
+  public getPreloadQueueSize(): number {
+    return this.preloadQueueCount;
   }
 
   public setPerformanceMode(superOptimized: boolean): void {
@@ -2506,7 +2523,16 @@ export class WorldStreamingSystem {
       );
     }
 
-    return { peakMat, peakColorHex, variant, snowMat };
+    const hitbox: ObstacleBox = {
+      x: mx,
+      z: mz,
+      halfW: radX * 0.72,
+      halfD: radZ * 0.72,
+      minY: my,
+      maxY: my + height,
+    };
+
+    return { peakMat, peakColorHex, variant, snowMat, hitbox };
   }
 
   private buildLod1MountainCell(activeMap: MapId, gx: number, gz: number): Lod1MountainCell | false {
@@ -4951,6 +4977,57 @@ export class WorldStreamingSystem {
         this.nearbyObstacles.push(ob);
       }
     }
+
+    // Solid hitboxes for every visible LOD0 mountain around player
+    const pmx = Math.floor(playerX / MOUNTAIN_CELL);
+    const pmz = Math.floor(playerZ / MOUNTAIN_CELL);
+    for (let dx = -1; dx <= 1; dx++) {
+      for (let dz = -1; dz <= 1; dz++) {
+        const mKey = `${this.mapId}:${pmx + dx}:${pmz + dz}`;
+        const mCell = this.lod0MountainCache.peek(mKey);
+        if (mCell && mCell.hitbox) {
+          const hb = mCell.hitbox;
+          if (
+            Math.abs(playerX - hb.x) < hb.halfW + 120 &&
+            Math.abs(playerZ - hb.z) < hb.halfD + 120
+          ) {
+            this.nearbyObstacles.push(hb);
+          }
+        }
+      }
+    }
+
+    // Incremental non-blocking all-direction Preload Distance warming
+    if (this.preloadEnabled && this.preloadRadiusMeters > 60 && !this.worldHidden) {
+      const preloadRings = Math.max(1, Math.min(4, Math.ceil(this.preloadRadiusMeters / MOUNTAIN_CELL)));
+      const side = preloadRings * 2 + 1;
+      const total = side * side;
+      const budgetPerTick = this.superOptimized ? 1 : 2;
+      let built = 0;
+      let pending = 0;
+      for (let k = 0; k < total; k++) {
+        const idx = (this.preloadCursorIdx + k) % total;
+        const ox = (idx % side) - preloadRings;
+        const oz = Math.floor(idx / side) - preloadRings;
+        const gx = pmx + ox;
+        const gz = pmz + oz;
+        const key = `${this.mapId}:${gx}:${gz}`;
+        if (this.lod0MountainCache.peek(key) === undefined) {
+          if (built < budgetPerTick) {
+            const builtCell = this.buildLod0MountainCell(this.mapId, gx, gz);
+            this.lod0MountainCache.set(key, builtCell);
+            built++;
+            this.preloadCursorIdx = (idx + 1) % total;
+          } else {
+            pending++;
+          }
+        }
+      }
+      this.preloadQueueCount = pending;
+    } else {
+      this.preloadQueueCount = 0;
+    }
+
     return this.nearbyObstacles;
   }
 

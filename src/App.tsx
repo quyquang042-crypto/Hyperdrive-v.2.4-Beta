@@ -1204,13 +1204,14 @@ export default function App() {
     engineRef.current?.setGarageCameraAngle(angle);
   };
 
-  const handleUpdateSettings = (next: GameSettings) => {
+  const handleUpdateSettings = (next: GameSettings): boolean => {
+    const savedOk = saveSettings(next);
     setSettings(next);
-    saveSettings(next);
     engineRef.current?.updateSettings(next);
     if (!engineRef.current && menuAudioRef.current) {
       menuAudioRef.current.setSettings(next.audio);
     }
+    return savedOk;
   };
 
   const handleSelectMusicStyle = (style: MusicStyleId) => {
@@ -2946,17 +2947,19 @@ export default function App() {
         <HudEditorModal
           initialElements={settings.controls.hudLayout.elements}
           onSave={(elements) => {
-            handleUpdateSettings({
+            const ok = handleUpdateSettings({
               ...settings,
               controls: {
                 ...settings.controls,
                 hudLayout: {
                   ...settings.controls.hudLayout,
+                  preset: 'custom',
                   elements,
+                  savedAt: Date.now(),
                 },
               },
             });
-            setHudEditorOpen(false);
+            return ok;
           }}
           onClose={() => setHudEditorOpen(false)}
         />
