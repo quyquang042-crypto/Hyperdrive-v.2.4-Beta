@@ -119,6 +119,7 @@ import {
   evaluateSonicMilestones,
   SonicBoomShockwaveVisual,
 } from './sonicBoomSystem';
+import { GarageShowroom } from './garageShowroom';
 import { SpaceTravelRenderer } from './spaceTravelRenderer';
 import {
   AdminSpeedTier,
@@ -227,6 +228,15 @@ export class GameEngine {
 
   private screen: GameScreenState = 'title';
   private showcaseMode: 'title' | 'garage' | 'none' = 'title';
+  private garageShowroom!: GarageShowroom;
+  private garageShowroomActive = false;
+  private garagePanoramic = false;
+  private garageHiddenObjects: Array<{ obj: THREE.Object3D; prevVisible: boolean }> = [];
+  private garageSavedBackground: THREE.Color | THREE.Texture | THREE.CubeTexture | null = null;
+  private garageSavedFog: THREE.Fog | THREE.FogExp2 | null = null;
+  private garageRevealScale = 1.0;
+  private garageRevealLiftY = 0;
+  private garageAutoRotateEnabled = true;
   private modeTracker: ModeRuntimeTracker = createModeTracker('free_drive', 0, 'horizon_valley');
 
   private keyInputs: ControlInputs = {
@@ -520,6 +530,7 @@ export class GameEngine {
     this.pedestrians = new PedestrianSystem(this.scene);
     this.pedestrians.setDensity(this.settings.performance.pedestrianDensity ?? 0.5);
     this.sonicBoomFx = new SonicBoomShockwaveVisual(this.scene);
+    this.garageShowroom = new GarageShowroom(this.scene, this.isSoftwareGl);
     this.remoteTagLayer = document.createElement('div');
     this.remoteTagLayer.className = 'pointer-events-none absolute inset-0 overflow-hidden z-[5] hidden';
     this.remoteTagLayer.dataset.testid = 'multiplayer-tags-layer';
@@ -1309,11 +1320,84 @@ export class GameEngine {
   }
 
   public setGarageAutoRotate(enabled: boolean): void {
+    this.garageAutoRotateEnabled = enabled;
     this.cameraCtrl.showcaseAutoRotate = enabled;
+  }
+
+  public setGaragePanoramic(enabled: boolean): void {
+    this.garagePanoramic = enabled;
   }
 
   public setGarageCameraAngle(angle: GarageCameraAngle): void {
     this.cameraCtrl.setGarageAnglePreset(angle);
+    if (this.showcaseMode === 'garage') {
+      this.garageAutoRotateEnabled = angle === 'exterior';
+      this.cameraCtrl.showcaseAutoRotate = this.garageAutoRotateEnabled;
+    }
+  }
+
+  private enterGarageShowroom(): void {
+    if (this.garageShowroomActive) return;
+    this.garageShowroomActive = true;
+    this.garageSavedBackground = this.scene.background;
+    this.garageSavedFog = this.scene.fog;
+    this.garageHiddenObjects = [];
+    for (const child of this.scene.children) {
+      if (child === this.garageShowroom.root) continue;
+      if (this.carHandles && child === this.carHandles.root) continue;
+      this.garageHiddenObjects.push({ obj: child, prevVisible: child.visible });
+      child.visible = false;
+    }
+    this.scene.background = new THREE.Color(0x060b14);
+    this.scene.fog = new THREE.FogExp2(0x060b14, 0.015);
+    this.garageShowroom.resetTurntableYaw();
+    this.garageShowroom.setVisible(true);
+    this.garageShowroom.update(
+      0.016,
+      this.vehicleState.x,
+      this.vehicleState.y,
+      this.vehicleState.z,
+      false,
+      this.getGaragePlatformScale(),
+    );
+    this.garageRevealScale = 0.94;
+    this.garageRevealLiftY = 0.14;
+    this.remoteTagLayer.classList.add('hidden');
+  }
+
+  private exitGarageShowroom(): void {
+    if (!this.garageShowroomActive) return;
+    this.garageShowroomActive = false;
+    this.garagePanoramic = false;
+    this.garageShowroom.setVisible(false);
+    for (const entry of this.garageHiddenObjects) {
+      entry.obj.visible = entry.prevVisible;
+    }
+    this.garageHiddenObjects = [];
+    this.scene.background = this.garageSavedBackground;
+    this.scene.fog = this.garageSavedFog;
+    this.garageSavedBackground = null;
+    this.garageSavedFog = null;
+    this.garageRevealScale = 1.0;
+    this.garageRevealLiftY = 0;
+    this.cameraCtrl.clearShowcaseViewOffset(this.camera);
+    if (this.carHandles) {
+      this.carHandles.root.scale.setScalar(1.0);
+    }
+  }
+
+  private getGaragePlatformScale(): number {
+    if (this.selectedVehicleId === 'helicopter') return 1.56;
+    if (this.selectedVehicleId === 'nasa_x43') return 1.32;
+    if (this.selectedVehicleId === 'motohyper') return 0.84;
+    if (
+      this.selectedVehicleId === 'super_human' ||
+      this.selectedVehicleId === 'sam_set' ||
+      this.selectedVehicleId === 'the_flash'
+    ) {
+      return 0.68;
+    }
+    return 1.0;
   }
 
   public setEquippedAccessories(ids: EquippedAccessoryId[]): void {
@@ -1661,6 +1745,9 @@ export class GameEngine {
     }
     this.clampSpeedLocksToVehicleCap();
     this.rebuildCarModel();
+    if (this.showcaseMode === 'garage' && prevId !== safeVehicleId) {
+      this.garageShowroom.triggerSwitchTransition();
+    }
     if (this.showcaseMode === 'garage' || this.showcaseMode === 'title') {
       this.renderCurrentScene();
     }
@@ -2013,7 +2100,13 @@ export class GameEngine {
       this.rebuildCarModel();
     }
     if (showcase === 'garage') {
+      this.enterGarageShowroom();
+      this.garageAutoRotateEnabled = true;
       this.cameraCtrl.setGarageAnglePreset('exterior');
+      this.cameraCtrl.showcaseAutoRotate = true;
+      this.garagePanoramic = false;
+    } else {
+      this.exitGarageShowroom();
     }
     document.body.dataset.state = screen;
     if (screen === 'playing') {
@@ -3380,9 +3473,17 @@ export class GameEngine {
               v.surface === 'wood'
             ? 0.112
             : 0.0;
-    h.root.position.set(v.x, v.y + onRoadVisualOffset, v.z);
-    h.root.rotation.order = 'YXZ';
-    h.root.rotation.set(this.terrainSlopeX, v.heading, this.terrainSlopeZ);
+    if (this.showcaseMode === 'garage' && this.garageShowroomActive) {
+      h.root.position.set(v.x, v.y + this.garageRevealLiftY, v.z);
+      h.root.rotation.order = 'YXZ';
+      h.root.rotation.set(0, this.garageShowroom.getTurntableYaw(), 0);
+      h.root.scale.setScalar(this.garageRevealScale);
+    } else {
+      h.root.position.set(v.x, v.y + onRoadVisualOffset, v.z);
+      h.root.rotation.order = 'YXZ';
+      h.root.rotation.set(this.terrainSlopeX, v.heading, this.terrainSlopeZ);
+      h.root.scale.setScalar(1.0);
+    }
 
     // Rotate attitudeGroup (chassis + wheels + tire flames) by airborne pitch/roll,
     // while chassisGroup adds suspension dive/squat/lean relative to wheels.
@@ -4859,70 +4960,46 @@ export class GameEngine {
           );
         }
       } else {
-        // Showcase (Title / Garage) - run world streaming only intermittently
-        if (this.frameCounter % 15 === 1) {
-          this.world.update(
+        if (this.showcaseMode === 'garage' && this.garageShowroomActive) {
+          const reveal = this.garageShowroom.update(
+            dt,
             this.vehicleState.x,
+            this.vehicleState.y,
             this.vehicleState.z,
-            this.settings.performance.viewDistance,
-            undefined,
-            undefined,
-            this.elapsed,
+            this.garageAutoRotateEnabled && !this.cameraCtrl.isOrbiting,
+            this.getGaragePlatformScale(),
           );
-        }
-        this.syncCarTransform(dt);
-        this.spaceRenderer.updateEnvironment({
-          activeMap: this.mapId,
-          spaceMode: false,
-          playerX: this.vehicleState.x,
-          playerY: this.vehicleState.y,
-          playerZ: this.vehicleState.z,
-          spaceCoordsKm: this.spaceTravelRuntime.coordsKm,
-          elapsed: this.elapsed,
-        });
-        if (this.mpClient.isConnectedInRoom()) {
-          this.syncRemotePlayers();
-        }
-        this.weather.update(
-          this.vehicleState,
-          dt,
-          this.settings.performance.effectsQuality,
-          this.adminState.enabled,
-          this.mapId,
-        );
-        if (this.showcaseMode === 'title' || this.showcaseMode === 'garage') {
+          this.garageRevealScale = reveal.revealScale;
+          this.garageRevealLiftY = reveal.revealLiftY;
+          this.syncCarTransform(dt);
+
           const isSpecialCompact =
             this.selectedVehicleId === 'super_human' ||
             this.selectedVehicleId === 'sam_set' ||
             this.selectedVehicleId === 'the_flash';
           const isHeli = this.selectedVehicleId === 'helicopter';
           const isJet = this.selectedVehicleId === 'nasa_x43';
-          const radius =
-            this.showcaseMode === 'garage'
-              ? isHeli
-                ? 10.6
-                : isJet
-                  ? 7.2
-                  : isSpecialCompact
-                    ? 4.1
-                    : 5.6
-              : isHeli
-                ? 11.2
-                : isJet
-                  ? 7.8
-                  : 6.4;
-          const height =
-            this.showcaseMode === 'garage'
-              ? isHeli
-                ? 3.4
-                : isJet
-                  ? 2.15
-                  : isSpecialCompact
-                    ? 1.45
-                    : 1.65
-              : isHeli
-                ? 3.6
-                : 2.0;
+          const isMoto = this.selectedVehicleId === 'motohyper';
+          const isLandscapeWide = window.innerWidth >= 768 && window.innerWidth > window.innerHeight;
+          const shiftX = this.garagePanoramic || !isLandscapeWide ? 0 : 0.165;
+          const baseRadius = isHeli
+            ? 12.2
+            : isJet
+              ? 8.8
+              : isMoto
+                ? 5.2
+                : isSpecialCompact
+                  ? 4.6
+                  : 6.85;
+          const radius = this.garagePanoramic ? baseRadius * 0.9 : baseRadius * (isLandscapeWide ? 1.12 : 1.06);
+          const height = isHeli
+            ? 3.7
+            : isJet
+              ? 2.35
+              : isSpecialCompact
+                ? 1.5
+                : 1.85;
+
           this.cameraCtrl.updateShowcase(
             this.camera,
             this.vehicleState.x,
@@ -4931,7 +5008,60 @@ export class GameEngine {
             dt,
             radius,
             height,
+            {
+              viewportShiftX: shiftX,
+              allowAutoOrbit: false,
+              viewportWidth: this.container.clientWidth || window.innerWidth,
+              viewportHeight: this.container.clientHeight || window.innerHeight,
+            },
           );
+        } else {
+          // Showcase (Title) - run world streaming only intermittently
+          if (this.frameCounter % 15 === 1) {
+            this.world.update(
+              this.vehicleState.x,
+              this.vehicleState.z,
+              this.settings.performance.viewDistance,
+              undefined,
+              undefined,
+              this.elapsed,
+            );
+          }
+          this.syncCarTransform(dt);
+          this.spaceRenderer.updateEnvironment({
+            activeMap: this.mapId,
+            spaceMode: false,
+            playerX: this.vehicleState.x,
+            playerY: this.vehicleState.y,
+            playerZ: this.vehicleState.z,
+            spaceCoordsKm: this.spaceTravelRuntime.coordsKm,
+            elapsed: this.elapsed,
+          });
+          if (this.mpClient.isConnectedInRoom()) {
+            this.syncRemotePlayers();
+          }
+          this.weather.update(
+            this.vehicleState,
+            dt,
+            this.settings.performance.effectsQuality,
+            this.adminState.enabled,
+            this.mapId,
+          );
+          if (this.showcaseMode === 'title') {
+            const isHeli = this.selectedVehicleId === 'helicopter';
+            const isJet = this.selectedVehicleId === 'nasa_x43';
+            const radius = isHeli ? 11.2 : isJet ? 7.8 : 6.4;
+            const height = isHeli ? 3.6 : 2.0;
+            this.cameraCtrl.updateShowcase(
+              this.camera,
+              this.vehicleState.x,
+              this.vehicleState.y,
+              this.vehicleState.z,
+              dt,
+              radius,
+              height,
+            );
+          }
         }
         if (this.frameCounter % 6 === 0) {
           this.audio.updateNpcTrafficAudio(999, 0, 0, false, dt * 6, false);
@@ -5460,6 +5590,7 @@ export class GameEngine {
     this.observer.dispose();
     this.pedestrians?.dispose();
     this.sonicBoomFx?.dispose();
+    this.garageShowroom?.dispose();
     this.world.dispose();
     this.traffic.dispose();
     this.weather.dispose();

@@ -144,6 +144,10 @@ export class CameraController {
   private observerSmoothedInit = false;
   private smoothedDriftAngle = 0;
   private smoothedZoom = 1.0;
+  private smoothedShowcaseRadius = 6.2;
+  private smoothedShowcaseHeight = 1.9;
+  private showcaseRadiusInitialized = false;
+  private lastShowcaseShiftKey = '';
 
   // Unlimited 360-degree user orbit state while driving + Lock Camera toggle
   public orbitYaw = 0;
@@ -356,30 +360,37 @@ export class CameraController {
     switch (angle) {
       case 'wheels':
         this.showcaseAngle = 1.38;
-        this.showcasePitch = 0.12;
+        this.showcasePitch = 0.14;
         this.orbitZoom = 0.78;
         break;
       case 'rear':
-        this.showcaseAngle = 0.22;
+        this.showcaseAngle = 0.28;
         this.showcasePitch = 0.24;
-        this.orbitZoom = 0.92;
+        this.orbitZoom = 0.94;
         break;
       case 'interior':
-        this.showcaseAngle = -0.95;
-        this.showcasePitch = 0.42;
-        this.orbitZoom = 0.65;
+        this.showcaseAngle = -0.92;
+        this.showcasePitch = 0.44;
+        this.orbitZoom = 0.68;
         break;
       case 'lighting':
-        this.showcaseAngle = 2.82;
+        this.showcaseAngle = 2.75;
         this.showcasePitch = 0.16;
-        this.orbitZoom = 0.92;
+        this.orbitZoom = 0.94;
         break;
       case 'exterior':
       default:
-        this.showcaseAngle = 0.72;
-        this.showcasePitch = 0.26;
+        this.showcaseAngle = 0.68;
+        this.showcasePitch = 0.25;
         this.orbitZoom = 1.0;
         break;
+    }
+  }
+
+  public clearShowcaseViewOffset(camera: THREE.PerspectiveCamera): void {
+    if (this.lastShowcaseShiftKey !== '') {
+      camera.clearViewOffset();
+      this.lastShowcaseShiftKey = '';
     }
   }
 
@@ -391,21 +402,66 @@ export class CameraController {
     dt: number,
     radius = 6.2,
     height = 1.9,
+    options?: {
+      viewportShiftX?: number;
+      allowAutoOrbit?: boolean;
+      viewportWidth?: number;
+      viewportHeight?: number;
+    },
   ): void {
-    if (!this.isOrbiting && this.showcaseAutoRotate) {
+    const allowAutoOrbit = options?.allowAutoOrbit ?? true;
+    const viewportShiftX = options?.viewportShiftX ?? 0;
+
+    if (allowAutoOrbit && !this.isOrbiting && this.showcaseAutoRotate) {
       this.showcaseAngle += dt * 0.28;
     }
     this.smoothedZoom = THREE.MathUtils.damp(this.smoothedZoom, this.orbitZoom, 12, dt);
-    const r = radius * Math.min(3.5, this.smoothedZoom);
-    const h = Math.max(0.65, height + Math.sin(this.showcasePitch - 0.25) * r * 0.65);
+    if (!this.showcaseRadiusInitialized) {
+      this.smoothedShowcaseRadius = radius;
+      this.smoothedShowcaseHeight = height;
+      this.showcaseRadiusInitialized = true;
+    } else {
+      this.smoothedShowcaseRadius = THREE.MathUtils.damp(
+        this.smoothedShowcaseRadius,
+        radius,
+        7.0,
+        dt,
+      );
+      this.smoothedShowcaseHeight = THREE.MathUtils.damp(
+        this.smoothedShowcaseHeight,
+        height,
+        7.0,
+        dt,
+      );
+    }
+
+    const r = this.smoothedShowcaseRadius * Math.min(3.5, this.smoothedZoom);
+    const h = Math.max(
+      0.62,
+      this.smoothedShowcaseHeight + Math.sin(this.showcasePitch - 0.25) * r * 0.62,
+    );
     const horiz = Math.max(2.3, Math.cos(this.showcasePitch * 0.45) * r);
     const cx = targetX + Math.sin(this.showcaseAngle) * horiz;
     const cz = targetZ + Math.cos(this.showcaseAngle) * horiz;
     camera.up.set(0, 1, 0);
     camera.position.set(cx, targetY + h, cz);
-    camera.lookAt(targetX, targetY + (radius > 9.5 ? 1.1 : 0.55), targetZ);
-    if (Math.abs(camera.fov - 48) > 0.1) {
-      camera.fov = THREE.MathUtils.damp(camera.fov, 48, 6, dt);
+    camera.lookAt(targetX, targetY + (this.smoothedShowcaseRadius > 10.5 ? 1.05 : 0.58), targetZ);
+
+    const vw = options?.viewportWidth ?? window.innerWidth;
+    const vh = options?.viewportHeight ?? window.innerHeight;
+    if (Math.abs(viewportShiftX) > 0.001 && vw > 0 && vh > 0) {
+      const shiftPx = Math.round(vw * viewportShiftX);
+      const key = `${vw}x${vh}:${shiftPx}`;
+      if (this.lastShowcaseShiftKey !== key) {
+        camera.setViewOffset(vw, vh, -shiftPx, 0, vw, vh);
+        this.lastShowcaseShiftKey = key;
+      }
+    } else {
+      this.clearShowcaseViewOffset(camera);
+    }
+
+    if (Math.abs(camera.fov - 46) > 0.1) {
+      camera.fov = THREE.MathUtils.damp(camera.fov, 46, 6, dt);
       camera.updateProjectionMatrix();
     }
   }

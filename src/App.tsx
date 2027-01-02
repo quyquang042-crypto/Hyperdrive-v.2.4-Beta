@@ -1200,6 +1200,7 @@ export default function App() {
 
   const handleSelectGarageAngle = (angle: GarageCameraAngle) => {
     setActiveGarageAngle(angle);
+    setAutoRotate(angle === 'exterior');
     engineRef.current?.setGarageCameraAngle(angle);
   };
 
@@ -2789,6 +2790,7 @@ export default function App() {
           onSelectCameraAngle={handleSelectGarageAngle}
           onToggleDoors={handleToggleDoors}
           onToggleAutoRotate={handleToggleAutoRotate}
+          onTogglePanoramic={(enabled) => engineRef.current?.setGaragePanoramic(enabled)}
           onGoToRedeemSettings={() => {
             ensureUnlockedVehicleActive();
             setSubModal('none');
