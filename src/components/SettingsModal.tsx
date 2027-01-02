@@ -735,7 +735,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     <Sparkles className="w-3.5 h-3.5 text-cyan-400" />
                     <span>Render, Shader &amp; Post-FX (Peak Graphics)</span>
                   </span>
-                  <span className="text-[10px] font-mono text-zinc-400">v2.4.7 Beta</span>
+                  <span className="text-[10px] font-mono text-zinc-400">v2.4.8 Beta</span>
                 </div>
 
                 {/* 1. Shader Color Preset */}
@@ -1066,6 +1066,244 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       {settings.performance.chromaticAberration ? 'BẬT' : 'TẮT'}
                     </div>
                   </button>
+                </div>
+
+                {/* v2.4.8 Beta — 5 New Advanced Graphics Features */}
+                <div className="pt-3 mt-2 border-t border-cyan-500/20 space-y-3" data-testid="advanced-graphics-v248">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-amber-300">
+                      Advanced Graphics (v2.4.8 Beta)
+                    </span>
+                    <span className="text-[9.5px] font-mono text-cyan-300/80">
+                      Motion Blur +30%
+                    </span>
+                  </div>
+
+                  {/* 1. Dynamic Shadow Quality */}
+                  <div>
+                    <label className="block text-zinc-300 mb-1 text-[11px]">
+                      1. Dynamic Shadow Quality (Đổ bóng thời gian thực)
+                    </label>
+                    <div className="grid grid-cols-5 gap-1">
+                      {(['off', 'low', 'medium', 'high', 'ultra'] as const).map((tier) => (
+                        <button
+                          key={tier}
+                          type="button"
+                          data-testid={`dyn-shadow-${tier}`}
+                          onClick={() =>
+                            onUpdateSettings({
+                              ...settings,
+                              performance: {
+                                ...settings.performance,
+                                preset: 'custom',
+                                dynamicShadowQuality: tier,
+                                shadowQuality: tier === 'ultra' ? 'high' : tier,
+                              },
+                            })
+                          }
+                          className={`py-1.5 rounded border text-[9.5px] font-mono font-bold uppercase cursor-pointer ${
+                            (settings.performance.dynamicShadowQuality ?? 'off') === tier
+                              ? 'bg-amber-500 text-zinc-950 border-amber-400'
+                              : 'bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-zinc-600'
+                          }`}
+                        >
+                          {tier}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* 2. Screen Space Reflections (SSR) */}
+                  <div>
+                    <label className="block text-zinc-300 mb-1 text-[11px]">
+                      2. Screen Space Reflections — SSR (Phản xạ thời gian thực)
+                    </label>
+                    <div className="grid grid-cols-5 gap-1">
+                      {(['off', 'low', 'medium', 'high', 'ultra'] as const).map((tier) => (
+                        <button
+                          key={tier}
+                          type="button"
+                          data-testid={`ssr-quality-${tier}`}
+                          onClick={() =>
+                            onUpdateSettings({
+                              ...settings,
+                              performance: {
+                                ...settings.performance,
+                                preset: 'custom',
+                                ssrQuality: tier,
+                              },
+                            })
+                          }
+                          className={`py-1.5 rounded border text-[9.5px] font-mono font-bold uppercase cursor-pointer ${
+                            (settings.performance.ssrQuality ?? 'medium') === tier
+                              ? 'bg-cyan-500 text-zinc-950 border-cyan-400'
+                              : 'bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-zinc-600'
+                          }`}
+                        >
+                          {tier}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* 3. Volumetric Lighting & Fog */}
+                  <div className="space-y-1.5">
+                    <label className="block text-zinc-300 text-[11px]">
+                      3. Volumetric Lighting &amp; Fog (Ánh sáng khối &amp; Sương mù)
+                    </label>
+                    <div className="grid grid-cols-5 gap-1">
+                      {(['off', 'low', 'medium', 'high', 'ultra'] as const).map((tier) => (
+                        <button
+                          key={tier}
+                          type="button"
+                          data-testid={`volumetric-quality-${tier}`}
+                          onClick={() =>
+                            onUpdateSettings({
+                              ...settings,
+                              performance: {
+                                ...settings.performance,
+                                preset: 'custom',
+                                volumetricLightingQuality: tier,
+                              },
+                            })
+                          }
+                          className={`py-1.5 rounded border text-[9.5px] font-mono font-bold uppercase cursor-pointer ${
+                            (settings.performance.volumetricLightingQuality ?? 'medium') === tier
+                              ? 'bg-sky-500 text-zinc-950 border-sky-400'
+                              : 'bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-zinc-600'
+                          }`}
+                        >
+                          {tier}
+                        </button>
+                      ))}
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-0.5">
+                      <label className="flex flex-col gap-1 text-[10px] text-zinc-400">
+                        <span className="flex justify-between font-mono">
+                          <span>Fog Density</span>
+                          <span className="text-cyan-300">{Math.round((settings.performance.fogDensity ?? 0.35) * 100)}%</span>
+                        </span>
+                        <input
+                          type="range"
+                          data-testid="slider-fog-density"
+                          min={0}
+                          max={1}
+                          step={0.05}
+                          value={settings.performance.fogDensity ?? 0.35}
+                          onChange={(e) =>
+                            onUpdateSettings({
+                              ...settings,
+                              performance: {
+                                ...settings.performance,
+                                preset: 'custom',
+                                fogDensity: Number(e.target.value),
+                              },
+                            })
+                          }
+                          className="accent-cyan-400"
+                        />
+                      </label>
+                      <label className="flex flex-col gap-1 text-[10px] text-zinc-400">
+                        <span className="flex justify-between font-mono">
+                          <span>Light Intensity</span>
+                          <span className="text-amber-300">{Math.round((settings.performance.volumetricIntensity ?? 0.75) * 100)}%</span>
+                        </span>
+                        <input
+                          type="range"
+                          data-testid="slider-volumetric-intensity"
+                          min={0}
+                          max={1.5}
+                          step={0.05}
+                          value={settings.performance.volumetricIntensity ?? 0.75}
+                          onChange={(e) =>
+                            onUpdateSettings({
+                              ...settings,
+                              performance: {
+                                ...settings.performance,
+                                preset: 'custom',
+                                volumetricIntensity: Number(e.target.value),
+                              },
+                            })
+                          }
+                          className="accent-amber-400"
+                        />
+                      </label>
+                    </div>
+                  </div>
+
+                  {/* 4. Advanced Texture Quality */}
+                  <div>
+                    <label className="block text-zinc-300 mb-1 text-[11px]">
+                      4. Advanced Texture Quality (Độ sắc nét bề mặt)
+                    </label>
+                    <div className="grid grid-cols-4 gap-1">
+                      {(['low', 'medium', 'high', 'ultra'] as const).map((tier) => (
+                        <button
+                          key={tier}
+                          type="button"
+                          data-testid={`texture-quality-${tier}`}
+                          onClick={() =>
+                            onUpdateSettings({
+                              ...settings,
+                              performance: {
+                                ...settings.performance,
+                                preset: 'custom',
+                                textureQuality: tier,
+                              },
+                            })
+                          }
+                          className={`py-1.5 rounded border text-[9.5px] font-mono font-bold uppercase cursor-pointer ${
+                            (settings.performance.textureQuality ?? 'high') === tier
+                              ? 'bg-emerald-500 text-zinc-950 border-emerald-400'
+                              : 'bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-zinc-600'
+                          }`}
+                        >
+                          {tier}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* 5. Level of Detail (LOD) & Render Distance */}
+                  <div>
+                    <label className="block text-zinc-300 mb-1 text-[11px]">
+                      5. Level of Detail (LOD) &amp; Render Distance
+                    </label>
+                    <div className="grid grid-cols-5 gap-1">
+                      {(
+                        [
+                          { id: 'very_low', label: 'V.LOW' },
+                          { id: 'low', label: 'LOW' },
+                          { id: 'medium', label: 'MED' },
+                          { id: 'high', label: 'HIGH' },
+                          { id: 'ultra', label: 'ULTRA' },
+                        ] as const
+                      ).map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          data-testid={`lod-quality-${opt.id}`}
+                          onClick={() =>
+                            onUpdateSettings({
+                              ...settings,
+                              performance: {
+                                ...settings.performance,
+                                preset: 'custom',
+                                lodRenderQuality: opt.id,
+                              },
+                            })
+                          }
+                          className={`py-1.5 rounded border text-[9.5px] font-mono font-bold uppercase cursor-pointer ${
+                            (settings.performance.lodRenderQuality ?? 'medium') === opt.id
+                              ? 'bg-violet-500 text-white border-violet-400'
+                              : 'bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-zinc-600'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
                 </div>
               </div>
 
@@ -2212,7 +2450,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               : settings.gameplay.speedUnit === 'kmh'
                 ? 'km/h'
                 : 'Auto (km/h · km/s)'}{' '}
-            · v2.4.7 Beta
+            · v2.4.8 Beta
           </span>
           <span data-testid="creator-static-signature" className="text-zinc-500 px-2 py-1 select-none">
             Created by MrQQuys

@@ -35,9 +35,16 @@ const UltraCinematicShader = {
     uPassingShock: { value: 0.0 },
     uResolution: { value: new THREE.Vector2(1280, 720) },
     uMotionBlurEnabled: { value: 1.0 },
+    uMotionBlurMult: { value: 1.3 },
     uChromaticEnabled: { value: 1.0 },
     uVolumetricEnabled: { value: 1.0 },
+    uVolumetricIntensity: { value: 0.75 },
+    uVolumetricSamples: { value: 5.0 },
+    uFogDiffusion: { value: 0.2 },
+    uSsrStrength: { value: 0.0 },
+    uSsrQuality: { value: 0.0 },
     uSharpenAmount: { value: 0.35 },
+    uTextureSharpMult: { value: 1.0 },
     uShaderPreset: { value: 1.0 },
   },
   vertexShader: /* glsl */ `
@@ -58,9 +65,16 @@ const UltraCinematicShader = {
     uniform float uPassingShock;
     uniform vec2 uResolution;
     uniform float uMotionBlurEnabled;
+    uniform float uMotionBlurMult;
     uniform float uChromaticEnabled;
     uniform float uVolumetricEnabled;
+    uniform float uVolumetricIntensity;
+    uniform float uVolumetricSamples;
+    uniform float uFogDiffusion;
+    uniform float uSsrStrength;
+    uniform float uSsrQuality;
     uniform float uSharpenAmount;
+    uniform float uTextureSharpMult;
     uniform float uShaderPreset;
     varying vec2 vUv;
 
@@ -91,8 +105,9 @@ const UltraCinematicShader = {
         baseCol = texture2D(tDiffuse, clamp(uv, 0.001, 0.999)).rgb;
       }
 
-      // 2. Optional Unsharp Mask Sharpening (crisp textures & car edges)
-      if (uSharpenAmount > 0.02) {
+      // 2. Optional Unsharp Mask Sharpening scaled by Advanced Texture Quality
+      float effectiveSharpen = uSharpenAmount * uTextureSharpMult;
+      if (effectiveSharpen > 0.02) {
         vec2 texel = vec2(1.0) / max(vec2(64.0), uResolution);
         vec3 blur = (
           texture2D(tDiffuse, clamp(uv + vec2(texel.x, 0.0), 0.001, 0.999)).rgb +
@@ -101,44 +116,80 @@ const UltraCinematicShader = {
           texture2D(tDiffuse, clamp(uv - vec2(0.0, texel.y), 0.001, 0.999)).rgb
         ) * 0.25;
         vec3 sharpDiff = baseCol - blur;
-        baseCol = clamp(baseCol + sharpDiff * (uSharpenAmount * 0.85), vec3(0.0), vec3(4.0));
+        baseCol = clamp(baseCol + sharpDiff * (effectiveSharpen * 0.9), vec3(0.0), vec3(4.0));
       }
 
-      // 3. Optional Radial Speed Motion Blur
+      // 3. Optional Radial Speed Motion Blur (+30% stronger, 5 smooth radial samples)
       if (uMotionBlurEnabled > 0.5) {
-        float blurStrength = (uSpeedNorm * 0.015 + uPassingShock * 0.014) * uQualityScale;
-        if (blurStrength > 0.0008) {
-          vec3 accum = baseCol;
+        float blurStrength = (uSpeedNorm * 0.015 + uPassingShock * 0.014) * uMotionBlurMult * uQualityScale;
+        if (blurStrength > 0.0006) {
+          vec3 accum = baseCol * 0.28;
           vec2 stepVec = centerVec * blurStrength;
-          accum += texture2D(tDiffuse, clamp(uv - stepVec * 0.35, 0.001, 0.999)).rgb;
-          accum += texture2D(tDiffuse, clamp(uv - stepVec * 0.75, 0.001, 0.999)).rgb;
-          baseCol = accum / 3.0;
+          accum += texture2D(tDiffuse, clamp(uv - stepVec * 0.25, 0.001, 0.999)).rgb * 0.22;
+          accum += texture2D(tDiffuse, clamp(uv - stepVec * 0.50, 0.001, 0.999)).rgb * 0.19;
+          accum += texture2D(tDiffuse, clamp(uv - stepVec * 0.78, 0.001, 0.999)).rgb * 0.17;
+          accum += texture2D(tDiffuse, clamp(uv - stepVec * 1.05, 0.001, 0.999)).rgb * 0.14;
+          baseCol = accum;
         }
       }
 
-      // 4. Optional Sun Volumetric God Rays
-      if (uVolumetricEnabled > 0.5 && uSunVisible > 0.15) {
-        vec2 rayDelta = (uv - uSunUv) * (0.46 / 5.0);
-        vec2 rayUv = uv;
-        float decay = 1.0;
-        vec3 shafts = vec3(0.0);
-        for (int i = 0; i < 5; i++) {
-          rayUv -= rayDelta;
-          vec3 s = texture2D(tDiffuse, clamp(rayUv, 0.001, 0.999)).rgb;
-          float lum = dot(s, vec3(0.299, 0.587, 0.114));
-          float bright = max(0.0, lum - 0.82);
-          shafts += s * bright * decay;
-          decay *= 0.82;
+      // 4. Screen Space Reflections (SSR) — Fresnel road/wet surface & nearby reflection sheen
+      if (uSsrStrength > 0.01 && uv.y < 0.56) {
+        float roadMask = smoothstep(0.56, 0.18, uv.y) * smoothstep(0.02, 0.26, abs(uv.x - 0.5) < 0.42 ? 1.0 : 0.4);
+        float centerRoadBoost = smoothstep(0.52, 0.06, abs(uv.x - 0.5));
+        float surfaceLuma = dot(baseCol, vec3(0.299, 0.587, 0.114));
+        float darkAsphaltGate = smoothstep(0.55, 0.08, surfaceLuma);
+        float ripple = sin(uv.y * 160.0 + uTime * (1.8 + uSpeedNorm * 5.0)) * 0.0022 * (0.4 + centerRoadBoost * 0.6);
+        vec2 reflUv = vec2(clamp(uv.x + ripple, 0.002, 0.998), clamp(1.02 - uv.y * 1.02, 0.002, 0.998));
+        vec3 reflCol = texture2D(tDiffuse, reflUv).rgb;
+        if (uSsrQuality >= 2.0) {
+          float spread = 0.004 * (1.0 + uSsrQuality * 0.35);
+          reflCol = (
+            reflCol * 0.5 +
+            texture2D(tDiffuse, clamp(reflUv + vec2(0.0, spread), 0.002, 0.998)).rgb * 0.25 +
+            texture2D(tDiffuse, clamp(reflUv - vec2(0.0, spread), 0.002, 0.998)).rgb * 0.25
+          );
         }
-        float sunFalloff = smoothstep(1.15, 0.06, length(uv - uSunUv));
-        baseCol += shafts * (0.024 * uSunVisible * sunFalloff * uQualityScale);
+        float fresnel = pow(max(0.0, 1.0 - uv.y / 0.56), 1.65);
+        float blendAmt = uSsrStrength * roadMask * darkAsphaltGate * (0.28 + 0.72 * fresnel) * (0.6 + 0.4 * centerRoadBoost);
+        baseCol = mix(baseCol, max(baseCol, reflCol * 0.95 + vec3(0.01, 0.02, 0.04)), clamp(blendAmt, 0.0, 0.42));
+      }
+
+      // 5. Volumetric Lighting & Atmospheric Light Diffusion
+      if (uVolumetricEnabled > 0.5 && uVolumetricIntensity > 0.01) {
+        if (uSunVisible > 0.12) {
+          int taps = int(clamp(uVolumetricSamples, 3.0, 10.0));
+          float rayLen = 0.52 / max(3.0, uVolumetricSamples);
+          vec2 rayDelta = (uv - uSunUv) * rayLen;
+          vec2 rayUv = uv;
+          float decay = 1.0;
+          vec3 shafts = vec3(0.0);
+          for (int i = 0; i < 10; i++) {
+            if (i >= taps) break;
+            rayUv -= rayDelta;
+            vec3 s = texture2D(tDiffuse, clamp(rayUv, 0.001, 0.999)).rgb;
+            float lum = dot(s, vec3(0.299, 0.587, 0.114));
+            float bright = max(0.0, lum - 0.72);
+            shafts += s * bright * decay;
+            decay *= 0.84;
+          }
+          float sunFalloff = smoothstep(1.22, 0.05, length(uv - uSunUv));
+          baseCol += shafts * (0.03 * uVolumetricIntensity * uSunVisible * sunFalloff * uQualityScale);
+        }
+        // Soft distance horizon light diffusion
+        if (uFogDiffusion > 0.01) {
+          float horizonBand = exp(-pow((uv.y - 0.54) * 5.2, 2.0));
+          float lumaHaze = dot(baseCol, vec3(0.299, 0.587, 0.114));
+          vec3 scatterTint = mix(vec3(0.55, 0.72, 0.92), vec3(1.0, 0.82, 0.62), clamp(uSunVisible, 0.0, 1.0));
+          baseCol += scatterTint * (horizonBand * uFogDiffusion * (0.04 + lumaHaze * 0.08));
+        }
       }
 
       if (uUnderwater > 0.01) {
         baseCol = mix(baseCol, baseCol * vec3(0.45, 0.82, 0.98) + vec3(0.02, 0.10, 0.18), 0.55 * uUnderwater);
       }
 
-      // 5. Shader Color Grading Presets
+      // 6. Shader Color Grading Presets
       float luma = dot(baseCol, vec3(0.299, 0.587, 0.114));
       vec3 graded = baseCol;
       if (uShaderPreset < 0.5) {
@@ -182,9 +233,16 @@ export interface UltraPostConfig {
   bloomIntensity?: number;
   shaderPreset?: ShaderPreset;
   volumetricRays?: boolean;
+  volumetricIntensity?: number;
+  volumetricSamples?: number;
+  fogDiffusion?: number;
+  ssrStrength?: number;
+  ssrQualityLevel?: number;
   chromaticAberration?: boolean;
   sharpeningLevel?: number;
+  textureSharpMult?: number;
   motionBlur?: boolean;
+  motionBlurMult?: number;
 }
 
 function canUseHalfFloatRenderTarget(renderer: THREE.WebGLRenderer): boolean {
@@ -243,11 +301,39 @@ export class UltraPostProcessing {
     if (this.cinematicPass) {
       this.cinematicPass.uniforms.uQualityScale.value = cfg.qualityScale;
       this.cinematicPass.uniforms.uMotionBlurEnabled.value = cfg.motionBlur ? 1.0 : 0.0;
+      this.cinematicPass.uniforms.uMotionBlurMult.value = Math.max(
+        0.5,
+        Math.min(2.0, cfg.motionBlurMult ?? 1.3),
+      );
       this.cinematicPass.uniforms.uChromaticEnabled.value = cfg.chromaticAberration ? 1.0 : 0.0;
       this.cinematicPass.uniforms.uVolumetricEnabled.value = cfg.volumetricRays === false ? 0.0 : 1.0;
+      this.cinematicPass.uniforms.uVolumetricIntensity.value = Math.max(
+        0,
+        Math.min(2.2, cfg.volumetricIntensity ?? 0.75),
+      );
+      this.cinematicPass.uniforms.uVolumetricSamples.value = Math.max(
+        3,
+        Math.min(10, cfg.volumetricSamples ?? 6),
+      );
+      this.cinematicPass.uniforms.uFogDiffusion.value = Math.max(
+        0,
+        Math.min(1.5, cfg.fogDiffusion ?? 0.2),
+      );
+      this.cinematicPass.uniforms.uSsrStrength.value = Math.max(
+        0,
+        Math.min(0.6, cfg.ssrStrength ?? 0.0),
+      );
+      this.cinematicPass.uniforms.uSsrQuality.value = Math.max(
+        0,
+        Math.min(4, cfg.ssrQualityLevel ?? 0),
+      );
       this.cinematicPass.uniforms.uSharpenAmount.value = Math.max(
         0,
         Math.min(1.0, cfg.sharpeningLevel ?? 0.35),
+      );
+      this.cinematicPass.uniforms.uTextureSharpMult.value = Math.max(
+        0.5,
+        Math.min(1.6, cfg.textureSharpMult ?? 1.0),
       );
       this.cinematicPass.uniforms.uShaderPreset.value = shaderPresetToIndex(cfg.shaderPreset);
     }

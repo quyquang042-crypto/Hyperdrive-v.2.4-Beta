@@ -59,8 +59,7 @@ import { ZONES, getMapWindingRoadX, getNearestHighwayLine } from '../game/worldD
 import { getCosmicRoadCenterX } from '../game/cosmicFrontier';
 import { AdminNameBadge } from './AdminNameBadge';
 import { WalkingHud } from './WalkingHud';
-import { getHudPlacementStyle, HUD_ELEMENT_METAS, mergeHudElements } from '../game/hudLayoutEditor';
-import { UnifiedHudElement, UnifiedHudRenderData } from './UnifiedHudElements';
+import { getDefaultElementDeltaStyle } from '../game/hudLayoutEditor';
 
 interface DrivingHudProps {
   hud: HudSnapshot;
@@ -764,61 +763,39 @@ export const DrivingHud: React.FC<DrivingHudProps> = React.memo(({
       };
   const effectiveBtnScale = controls.buttonSize * hudLayout.scale;
   const elMap = hudLayout.elements;
-  const useUnifiedHud = Boolean(
-    !isHelicopter &&
-      !isAircraft &&
-      !hud.uiHidden &&
-      elMap &&
-      Object.keys(elMap).length > 0,
-  );
-  const unifiedElements = useUnifiedHud ? mergeHudElements(elMap) : null;
-  const unifiedHudData: UnifiedHudRenderData = {
-    speedText: showPrimaryKms
-      ? (hud.speedKmh / 3600).toFixed(hud.speedKmh >= 36_000_000 ? 0 : 1)
-      : Math.round(hud.speedKmh).toLocaleString(),
-    speedUnit: showPrimaryKms ? 'KM/S' : 'KM/H',
-    gearLabel,
-    distanceKmText: hud.distanceKm.toFixed(2),
-    timerText: apState.active
-      ? formatStopwatchDuration(apState.elapsedSec)
-      : formatStopwatchDuration(hud.multiplayer.race?.elapsedSec ?? hud.aiCircuitRace?.elapsedSec ?? 0),
-    hpPct: hud.lockedHp !== null ? 100 : 100,
-    nitroPct: hud.nitroEnergy,
-    rpmPct,
-    nitroActive: hud.nitroActive,
-    driftActive: hud.isDrifting,
-    minimapHeadingDeg: Math.round((-hud.playerHeading * 180) / Math.PI),
-    isEditor: false,
+  const steerGroupStyle: React.CSSProperties = {
+    transform:
+      hudLayout.steeringOffsetX !== 0 || hudLayout.buttonOffsetY !== 0 || effectiveBtnScale !== 1
+        ? `translate(${Math.max(-180, Math.min(220, hudLayout.steeringOffsetX))}px, ${Math.max(-200, Math.min(120, hudLayout.buttonOffsetY))}px) scale(${effectiveBtnScale})`
+        : undefined,
+    opacity: hud.uiHidden ? 0 : controls.buttonOpacity,
   };
-  const steerEl = elMap?.steer_left;
-  const gasEl = elMap?.gas;
-  const miniEl = elMap?.minimap;
-  const speedoEl = elMap?.speedometer;
-
-  const clampPx = (v: number, min: number, max: number) => Math.max(min, Math.min(max, v));
-  const steeringScaleStyle: React.CSSProperties = {
-    transform: `translate(${clampPx(hudLayout.steeringOffsetX + (steerEl ? Math.round((steerEl.xPct - 10) * 3.2) : 0), -180, 220)}px, ${clampPx(hudLayout.buttonOffsetY + (steerEl ? Math.round((steerEl.yPct - 84) * 2.4) : 0), -200, 120)}px) scale(${effectiveBtnScale * (steerEl?.scale ?? 1)})`,
-    opacity: hud.uiHidden || steerEl?.visible === false ? 0 : controls.buttonOpacity * (steerEl?.opacity ?? 1),
-    display: steerEl?.visible === false ? 'none' : undefined,
+  const pedalsGroupStyle: React.CSSProperties = {
+    transform:
+      hudLayout.pedalsOffsetX !== 0 || hudLayout.buttonOffsetY !== 0 || effectiveBtnScale !== 1
+        ? `translate(${Math.max(-220, Math.min(180, hudLayout.pedalsOffsetX))}px, ${Math.max(-200, Math.min(120, hudLayout.buttonOffsetY))}px) scale(${effectiveBtnScale})`
+        : undefined,
+    opacity: hud.uiHidden ? 0 : controls.buttonOpacity,
   };
-  const pedalsScaleStyle: React.CSSProperties = {
-    transform: `translate(${clampPx(hudLayout.pedalsOffsetX + (gasEl ? Math.round((gasEl.xPct - 91) * 3.2) : 0), -220, 180)}px, ${clampPx(hudLayout.buttonOffsetY + (gasEl ? Math.round((gasEl.yPct - 80) * 2.4) : 0), -200, 120)}px) scale(${effectiveBtnScale * (gasEl?.scale ?? 1)})`,
-    opacity: hud.uiHidden || gasEl?.visible === false ? 0 : controls.buttonOpacity * (gasEl?.opacity ?? 1),
-    display: gasEl?.visible === false ? 'none' : undefined,
-  };
-  const minimapCustomStyle: React.CSSProperties | undefined = miniEl
-    ? {
-        transform: `scale(${miniEl.scale})`,
-        transformOrigin: 'top left',
-        opacity: miniEl.visible ? miniEl.opacity : 0,
-        display: miniEl.visible ? undefined : 'none',
-      }
-    : undefined;
-  const speedoCustomStyle: React.CSSProperties = {
-    transform: `translate(${clampPx(speedoEl ? Math.round((speedoEl.xPct - 50) * 3.5) : 0, -240, 240)}px, ${clampPx(speedoEl ? Math.round((speedoEl.yPct - 88) * 2.2) : 0, -180, 80)}px) scale(${hudLayout.speedoScale * (speedoEl?.scale ?? 1)})`,
-    opacity: speedoEl?.visible === false ? 0 : (speedoEl?.opacity ?? 1),
-    display: speedoEl?.visible === false ? 'none' : undefined,
-  };
+  const minimapCustomStyle = getDefaultElementDeltaStyle('minimap', elMap, { uiHidden: hud.uiHidden });
+  const distanceCustomStyle = getDefaultElementDeltaStyle('distance', elMap, { uiHidden: hud.uiHidden });
+  const timerCustomStyle = getDefaultElementDeltaStyle('timer', elMap, { uiHidden: hud.uiHidden });
+  const pauseCustomStyle = getDefaultElementDeltaStyle('pause', elMap, { uiHidden: hud.uiHidden });
+  const steerLeftStyle = getDefaultElementDeltaStyle('steer_left', elMap);
+  const steerRightStyle = getDefaultElementDeltaStyle('steer_right', elMap);
+  const speedoCustomStyle = getDefaultElementDeltaStyle('speedometer', elMap, {
+    extraScale: hudLayout.speedoScale,
+    uiHidden: hud.uiHidden,
+  });
+  const gearVisible = elMap?.gear?.visible !== false;
+  const hpVisible = elMap?.hp?.visible !== false;
+  const n2oVisible = elMap?.n2o?.visible !== false;
+  const cameraCustomStyle = getDefaultElementDeltaStyle('camera', elMap);
+  const nitroCustomStyle = getDefaultElementDeltaStyle('nitro', elMap);
+  const driftCustomStyle = getDefaultElementDeltaStyle('drift', elMap);
+  const reverseCustomStyle = getDefaultElementDeltaStyle('reverse', elMap);
+  const brakeCustomStyle = getDefaultElementDeltaStyle('brake', elMap);
+  const gasCustomStyle = getDefaultElementDeltaStyle('gas', elMap);
   const currentTrackName =
     MUSIC_TRACKS.find((t) => t.id === hud.musicStyle)?.name ?? 'Music';
 
@@ -846,73 +823,7 @@ export const DrivingHud: React.FC<DrivingHudProps> = React.memo(({
         />
       )}
 
-      {/* UNIFIED CUSTOM HUD LAYER — Exact 1:1 shared rendering with HUD Layout Editor */}
-      {useUnifiedHud && unifiedElements && (
-        <div
-          data-testid="unified-hud-gameplay-layer"
-          className="fixed inset-0 z-30 pointer-events-none"
-        >
-          {HUD_ELEMENT_METAS.map((meta) => {
-            const p = unifiedElements[meta.id];
-            if (!p.visible) return null;
-            const style = getHudPlacementStyle(p, { isEditor: false });
-            const bindAction = (
-              action: keyof ControlInputs,
-            ) => ({
-              onPointerDown: (e: React.PointerEvent) => {
-                e.stopPropagation();
-                (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
-                onTouchInput(action, true);
-              },
-              onPointerUp: (e: React.PointerEvent) => {
-                e.stopPropagation();
-                onTouchInput(action, false);
-              },
-              onPointerCancel: () => onTouchInput(action, false),
-              onPointerLeave: () => onTouchInput(action, false),
-            });
-
-            const controlHandlers =
-              meta.id === 'steer_left'
-                ? bindAction('left')
-                : meta.id === 'steer_right'
-                  ? bindAction('right')
-                  : meta.id === 'gas'
-                    ? bindAction('accelerate')
-                    : meta.id === 'brake'
-                      ? bindAction('brake')
-                      : meta.id === 'reverse'
-                        ? bindAction('reverse')
-                        : meta.id === 'nitro'
-                          ? bindAction('nitro')
-                          : meta.id === 'drift'
-                            ? bindAction('drift')
-                            : meta.id === 'camera'
-                              ? { onClick: () => onCycleCamera() }
-                              : meta.id === 'pause'
-                                ? { onClick: () => onPause() }
-                                : {};
-
-            const isInteractive =
-              meta.group === 'controls' || meta.id === 'camera' || meta.id === 'pause';
-
-            return (
-              <div
-                key={meta.id}
-                data-testid={`hud-gameplay-item-${meta.id}`}
-                style={style}
-                className={`absolute ${isInteractive ? 'pointer-events-auto' : 'pointer-events-none'}`}
-              >
-                <UnifiedHudElement
-                  id={meta.id}
-                  data={unifiedHudData}
-                  {...controlHandlers}
-                />
-              </div>
-            );
-          })}
-        </div>
-      )}
+      {/* Real default Screenshot-1 HUD is always rendered below with per-element custom placement deltas */}
 
       {/* HYPERDRIVER X-14 Progressive High-Speed Radial Motion Streaks & Cyan Edge Glow */}
       {hyperSpeedIntensity > 0.02 && !hud.uiHidden && (
@@ -1430,7 +1341,7 @@ export const DrivingHud: React.FC<DrivingHudProps> = React.memo(({
       {/* TOP-LEFT FIXED CLUSTER: Flush Minimap + Reset + Distance KM + Chat + Zone */}
       <div
         data-testid="hud-top-left-anchor"
-        className={`${useUnifiedHud ? 'hidden' : ''} fixed top-2.5 sm:top-3.5 ${
+        className={`fixed top-2.5 sm:top-3.5 ${
           hudLayout.minimapCorner === 'top-right'
             ? 'right-2.5 sm:right-3.5 flex-row-reverse'
             : 'left-2.5 sm:left-3.5'
@@ -1557,6 +1468,7 @@ export const DrivingHud: React.FC<DrivingHudProps> = React.memo(({
 
             <div
               data-testid="hud-distance-km"
+              style={distanceCustomStyle}
               className={`pointer-events-auto h-[72px] min-w-[68px] px-2 bg-zinc-950/88 border ${
                 hudLayout.minimapCorner === 'top-right' ? 'border-r-0' : 'border-l-0'
               } ${
@@ -1705,6 +1617,7 @@ export const DrivingHud: React.FC<DrivingHudProps> = React.memo(({
                 tabIndex={-1}
                 data-testid="hud-stopwatch-toggle"
                 aria-label="Timer Autopilot"
+                style={timerCustomStyle}
                 onClick={(e) => {
                   e.currentTarget.blur();
                   setTimePanelOpen(false);
@@ -2324,7 +2237,7 @@ export const DrivingHud: React.FC<DrivingHudProps> = React.memo(({
       {/* TOP-RIGHT FIXED UTILITY CONTROLS */}
       <div
         data-testid="hud-top-right-anchor"
-        className={`${useUnifiedHud ? 'hidden' : ''} fixed top-2.5 sm:top-3.5 ${
+        className={`fixed top-2.5 sm:top-3.5 ${
           hudLayout.minimapCorner === 'top-right'
             ? 'left-2.5 sm:left-3.5'
             : 'right-2.5 sm:right-3.5'
@@ -2585,6 +2498,7 @@ export const DrivingHud: React.FC<DrivingHudProps> = React.memo(({
               type="button"
               tabIndex={-1}
               aria-label="Pause Game"
+              style={pauseCustomStyle}
               onClick={(e) => {
                 e.currentTarget.blur();
                 onPause();
@@ -2598,7 +2512,7 @@ export const DrivingHud: React.FC<DrivingHudProps> = React.memo(({
 
       {/* BOTTOM ROW: Left Controls | Center Speedometer (KM/H) | Right Controls */}
       <div
-        className={`${useUnifiedHud ? 'hidden' : ''} relative z-10 flex items-end justify-between gap-2 pb-0.5 ${
+        className={`relative z-10 flex items-end justify-between gap-2 pb-0.5 ${
           hudLayout.swapSides ? 'flex-row-reverse' : ''
         }`}
       >
@@ -2612,7 +2526,7 @@ export const DrivingHud: React.FC<DrivingHudProps> = React.memo(({
           className={`pointer-events-auto flex items-end gap-2 ${
             hudLayout.swapSides ? 'origin-bottom-right' : 'origin-bottom-left'
           }`}
-          style={steeringScaleStyle}
+          style={steerGroupStyle}
         >
           {isAircraft ? (
             <div className="flex items-end gap-2">
@@ -2704,25 +2618,29 @@ export const DrivingHud: React.FC<DrivingHudProps> = React.memo(({
             />
           ) : (
             <>
-              <MultiTouchBtn
-                label="Steer Left"
-                action="left"
-                onTouchInput={onTouchInput}
-                className="w-14 h-14 sm:w-16 sm:h-16 rounded-xl bg-zinc-950/85 border-2 border-zinc-600/80 active:border-amber-400 active:bg-amber-500/25 text-white flex flex-col items-center justify-center gap-0.5 shadow-lg"
-              >
-                <ArrowLeft className="w-6 h-6" />
-                <span className="text-[9px] font-bold tracking-wider text-zinc-300">LEFT</span>
-              </MultiTouchBtn>
+              <div style={steerLeftStyle}>
+                <MultiTouchBtn
+                  label="Steer Left"
+                  action="left"
+                  onTouchInput={onTouchInput}
+                  className="w-14 h-14 sm:w-16 sm:h-16 rounded-xl bg-zinc-950/85 border-2 border-zinc-600/80 active:border-amber-400 active:bg-amber-500/25 text-white flex flex-col items-center justify-center gap-0.5 shadow-lg"
+                >
+                  <ArrowLeft className="w-6 h-6" />
+                  <span className="text-[9px] font-bold tracking-wider text-zinc-300">LEFT</span>
+                </MultiTouchBtn>
+              </div>
 
-              <MultiTouchBtn
-                label="Steer Right"
-                action="right"
-                onTouchInput={onTouchInput}
-                className="w-14 h-14 sm:w-16 sm:h-16 rounded-xl bg-zinc-950/85 border-2 border-zinc-600/80 active:border-amber-400 active:bg-amber-500/25 text-white flex flex-col items-center justify-center gap-0.5 shadow-lg"
-              >
-                <ArrowRight className="w-6 h-6" />
-                <span className="text-[9px] font-bold tracking-wider text-zinc-300">RIGHT</span>
-              </MultiTouchBtn>
+              <div style={steerRightStyle}>
+                <MultiTouchBtn
+                  label="Steer Right"
+                  action="right"
+                  onTouchInput={onTouchInput}
+                  className="w-14 h-14 sm:w-16 sm:h-16 rounded-xl bg-zinc-950/85 border-2 border-zinc-600/80 active:border-amber-400 active:bg-amber-500/25 text-white flex flex-col items-center justify-center gap-0.5 shadow-lg"
+                >
+                  <ArrowRight className="w-6 h-6" />
+                  <span className="text-[9px] font-bold tracking-wider text-zinc-300">RIGHT</span>
+                </MultiTouchBtn>
+              </div>
             </>
           )}
         </div>
@@ -3218,9 +3136,11 @@ export const DrivingHud: React.FC<DrivingHudProps> = React.memo(({
                               <span>ULTRA</span>
                             </span>
                           ) : null}
+                          {hpVisible && (
                           <span className="truncate max-w-[78px]">
                             {`${hud.horsepower.toLocaleString()} HP`}
                           </span>
+                          )}
                         </span>
                       ) : null}
                     </>
@@ -3334,6 +3254,7 @@ export const DrivingHud: React.FC<DrivingHudProps> = React.memo(({
 
               {/* Essential Speed + Gear */}
               <div className="flex items-baseline justify-center gap-2 w-full">
+                {gearVisible && (
                 <span className="font-display text-sm sm:text-base font-bold text-amber-400 tabular-nums leading-none">
                   {hud.spaceTravel.active
                     ? 'WARP'
@@ -3341,6 +3262,7 @@ export const DrivingHud: React.FC<DrivingHudProps> = React.memo(({
                       ? gearLabel
                       : `G${gearLabel}`}
                 </span>
+                )}
                 <div className="flex items-baseline gap-1">
                   <span
                     data-testid="hud-speed"
@@ -3383,6 +3305,7 @@ export const DrivingHud: React.FC<DrivingHudProps> = React.memo(({
               )}
 
               {/* Nitro / Turbine / Scramjet Bar */}
+              {n2oVisible && (
               <div className="w-full mt-1 flex items-center gap-1.5">
                 <span className="text-[8px] font-bold text-cyan-300 tracking-wider whitespace-nowrap">
                   {isAircraft
@@ -3403,6 +3326,7 @@ export const DrivingHud: React.FC<DrivingHudProps> = React.memo(({
                   </span>
                 )}
               </div>
+              )}
             </div>
           )}
         </div>
@@ -3417,7 +3341,7 @@ export const DrivingHud: React.FC<DrivingHudProps> = React.memo(({
           className={`pointer-events-auto flex flex-col gap-1.5 ${
             hudLayout.swapSides ? 'items-start origin-bottom-left' : 'items-end origin-bottom-right'
           }`}
-          style={pedalsScaleStyle}
+          style={pedalsGroupStyle}
         >
           {isAircraft ? (
             <>
@@ -3611,19 +3535,21 @@ export const DrivingHud: React.FC<DrivingHudProps> = React.memo(({
                     <span>JUMP</span>
                   </button>
                 )}
-                <button
-                  type="button"
-                  data-testid="cam-cycle-btn"
-                  aria-label="Camera View"
-                  onClick={(e) => {
-                    e.currentTarget.blur();
-                    onCycleCamera();
-                  }}
-                  className="touch-btn h-10 px-2.5 rounded-lg bg-zinc-950/85 border border-zinc-600/80 active:bg-zinc-800 text-zinc-100 flex items-center gap-1 text-[10px] font-bold tracking-wider cursor-pointer uppercase"
-                >
-                  <Camera className="w-3.5 h-3.5 text-sky-400" />
-                  <span>{hud.cameraMode}</span>
-                </button>
+                <div style={cameraCustomStyle}>
+                  <button
+                    type="button"
+                    data-testid="cam-cycle-btn"
+                    aria-label="Camera View"
+                    onClick={(e) => {
+                      e.currentTarget.blur();
+                      onCycleCamera();
+                    }}
+                    className="touch-btn h-10 px-2.5 rounded-lg bg-zinc-950/85 border border-zinc-600/80 active:bg-zinc-800 text-zinc-100 flex items-center gap-1 text-[10px] font-bold tracking-wider cursor-pointer uppercase"
+                  >
+                    <Camera className="w-3.5 h-3.5 text-sky-400" />
+                    <span>{hud.cameraMode}</span>
+                  </button>
+                </div>
 
                 {hud.vehicleId === 'ssc_thrust' && (
                   <MultiTouchBtn
@@ -3661,24 +3587,28 @@ export const DrivingHud: React.FC<DrivingHudProps> = React.memo(({
                   </MultiTouchBtn>
                 )}
 
-                <MultiTouchBtn
-                  label="Nitro Boost"
-                  action="nitro"
-                  onTouchInput={onTouchInput}
-                  className="h-10 px-2.5 rounded-lg bg-sky-950/90 border border-sky-400/70 active:bg-sky-500 active:text-zinc-950 text-sky-200 flex items-center gap-1 text-[10px] font-bold tracking-wider"
-                >
-                  <Flame className="w-3.5 h-3.5" />
-                  <span>NITRO</span>
-                </MultiTouchBtn>
+                <div style={nitroCustomStyle}>
+                  <MultiTouchBtn
+                    label="Nitro Boost"
+                    action="nitro"
+                    onTouchInput={onTouchInput}
+                    className="h-10 px-2.5 rounded-lg bg-sky-950/90 border border-sky-400/70 active:bg-sky-500 active:text-zinc-950 text-sky-200 flex items-center gap-1 text-[10px] font-bold tracking-wider"
+                  >
+                    <Flame className="w-3.5 h-3.5" />
+                    <span>NITRO</span>
+                  </MultiTouchBtn>
+                </div>
 
-                <MultiTouchBtn
-                  label="Drift"
-                  action="drift"
-                  onTouchInput={onTouchInput}
-                  className="h-10 px-2.5 rounded-lg bg-amber-950/90 border-2 border-amber-400/90 active:bg-amber-400 active:text-zinc-950 text-amber-200 flex items-center gap-1 text-[10px] font-black tracking-wider shadow-[0_0_14px_rgba(245,158,11,0.35)]"
-                >
-                  <span>DRIFT</span>
-                </MultiTouchBtn>
+                <div style={driftCustomStyle}>
+                  <MultiTouchBtn
+                    label="Drift"
+                    action="drift"
+                    onTouchInput={onTouchInput}
+                    className="h-10 px-2.5 rounded-lg bg-amber-950/90 border-2 border-amber-400/90 active:bg-amber-400 active:text-zinc-950 text-amber-200 flex items-center gap-1 text-[10px] font-black tracking-wider shadow-[0_0_14px_rgba(245,158,11,0.35)]"
+                  >
+                    <span>DRIFT</span>
+                  </MultiTouchBtn>
+                </div>
 
                 <MultiTouchBtn
                   label="Handbrake"
@@ -3691,35 +3621,41 @@ export const DrivingHud: React.FC<DrivingHudProps> = React.memo(({
               </div>
 
               <div className="flex items-end gap-1.5">
-                <MultiTouchBtn
-                  label="Reverse"
-                  action="reverse"
-                  onTouchInput={onTouchInput}
-                  className="w-12 h-12 sm:w-14 sm:h-14 rounded-xl bg-zinc-950/85 border-2 border-zinc-600/80 active:border-sky-400 active:bg-sky-500/25 text-zinc-200 flex flex-col items-center justify-center text-[9px] font-bold tracking-wider"
-                >
-                  <span className="text-sm font-display">R</span>
-                  <span>REV</span>
-                </MultiTouchBtn>
+                <div style={reverseCustomStyle}>
+                  <MultiTouchBtn
+                    label="Reverse"
+                    action="reverse"
+                    onTouchInput={onTouchInput}
+                    className="w-12 h-12 sm:w-14 sm:h-14 rounded-xl bg-zinc-950/85 border-2 border-zinc-600/80 active:border-sky-400 active:bg-sky-500/25 text-zinc-200 flex flex-col items-center justify-center text-[9px] font-bold tracking-wider"
+                  >
+                    <span className="text-sm font-display">R</span>
+                    <span>REV</span>
+                  </MultiTouchBtn>
+                </div>
 
-                <MultiTouchBtn
-                  label="Brake"
-                  action="brake"
-                  onTouchInput={onTouchInput}
-                  className="w-12 h-12 sm:w-14 sm:h-14 rounded-xl bg-red-950/85 border-2 border-red-500/80 active:bg-red-500 active:text-white text-red-200 flex flex-col items-center justify-center text-[9px] font-bold tracking-wider"
-                >
-                  <span className="text-sm font-display">BRK</span>
-                  <span>BRAKE</span>
-                </MultiTouchBtn>
+                <div style={brakeCustomStyle}>
+                  <MultiTouchBtn
+                    label="Brake"
+                    action="brake"
+                    onTouchInput={onTouchInput}
+                    className="w-12 h-12 sm:w-14 sm:h-14 rounded-xl bg-red-950/85 border-2 border-red-500/80 active:bg-red-500 active:text-white text-red-200 flex flex-col items-center justify-center text-[9px] font-bold tracking-wider"
+                  >
+                    <span className="text-sm font-display">BRK</span>
+                    <span>BRAKE</span>
+                  </MultiTouchBtn>
+                </div>
 
-                <MultiTouchBtn
-                  label="Accelerate"
-                  action="accelerate"
-                  onTouchInput={onTouchInput}
-                  className="w-14 h-18 sm:w-16 sm:h-20 rounded-xl bg-emerald-950/90 border-2 border-emerald-400/85 active:bg-emerald-500 active:text-zinc-950 text-emerald-200 flex flex-col items-center justify-center text-[10px] font-bold tracking-wider shadow-lg"
-                >
-                  <span className="text-base font-display">GAS</span>
-                  <span>ACCEL</span>
-                </MultiTouchBtn>
+                <div style={gasCustomStyle}>
+                  <MultiTouchBtn
+                    label="Accelerate"
+                    action="accelerate"
+                    onTouchInput={onTouchInput}
+                    className="w-14 h-18 sm:w-16 sm:h-20 rounded-xl bg-emerald-950/90 border-2 border-emerald-400/85 active:bg-emerald-500 active:text-zinc-950 text-emerald-200 flex flex-col items-center justify-center text-[10px] font-bold tracking-wider shadow-lg"
+                  >
+                    <span className="text-base font-display">GAS</span>
+                    <span>ACCEL</span>
+                  </MultiTouchBtn>
+                </div>
               </div>
               <span className="text-[9px] font-mono-tabular text-zinc-400/85 tracking-wider pr-0.5">
                 R + BRK = 1s STOP

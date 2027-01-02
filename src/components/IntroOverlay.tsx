@@ -251,7 +251,7 @@ export const IntroOverlay: React.FC<IntroOverlayProps> = ({
               By: QQuysDev
             </div>
             <div className="mt-1 text-[10px] font-mono-tabular tracking-[0.22em] text-cyan-300/70 uppercase">
-              Beyond Limits · v2.4.7 Beta
+              Beyond Limits · v2.4.8 Beta
             </div>
           </div>
 

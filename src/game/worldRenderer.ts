@@ -124,6 +124,36 @@ interface Lod1MountainCell {
   mz: number;
   mat: Float32Array;
   variant: 0 | 1;
+  hitbox: ObstacleBox;
+}
+
+export function computeMountainHitbox(
+  mx: number,
+  mz: number,
+  radX: number,
+  radZ: number,
+  yaw: number,
+  baseY: number,
+  height: number,
+): ObstacleBox {
+  const cosY = Math.abs(Math.cos(yaw));
+  const sinY = Math.abs(Math.sin(yaw));
+  const rotHalfW = Math.hypot(radX * cosY, radZ * sinY);
+  const rotHalfD = Math.hypot(radX * sinY, radZ * cosY);
+  return {
+    x: mx,
+    z: mz,
+    halfW: rotHalfW * 0.94,
+    halfD: rotHalfD * 0.94,
+    minY: Math.min(baseY - 40, -140),
+    maxY: baseY + height + 20,
+    isMountain: true,
+    radX,
+    radZ,
+    yaw,
+    baseY,
+    topY: baseY + height,
+  };
 }
 
 function createStagedPool(mesh: THREE.InstancedMesh, withColor = false): StagedInstancedPool {
@@ -1513,6 +1543,28 @@ export class WorldStreamingSystem {
     return this.preloadQueueCount;
   }
 
+  public setLodQualityMultiplier(mult: number): void {
+    const safeMult = Math.max(0.55, Math.min(1.6, Number.isFinite(mult) ? mult : 1.0));
+    if (this.lod0PeakPool) {
+      this.lod0PeakPool.visible = !this.worldHidden && this.mapId !== 'endless_cave' && this.mapId !== 'cosmic_frontier';
+    }
+    if (this.lod1SilhouettePool) {
+      this.lod1SilhouettePool.visible =
+        !this.worldHidden &&
+        safeMult >= 0.7 &&
+        this.mapId !== 'endless_cave' &&
+        this.mapId !== 'cosmic_frontier';
+    }
+    if (this.ultraHorizonCityPool) {
+      this.ultraHorizonCityPool.visible =
+        !this.worldHidden &&
+        !this.superOptimized &&
+        safeMult >= 0.72 &&
+        this.mapId !== 'endless_cave' &&
+        this.mapId !== 'cosmic_frontier';
+    }
+  }
+
   public setPerformanceMode(superOptimized: boolean): void {
     this.superOptimized = superOptimized;
     this.birdsGroup.visible =
@@ -2523,14 +2575,7 @@ export class WorldStreamingSystem {
       );
     }
 
-    const hitbox: ObstacleBox = {
-      x: mx,
-      z: mz,
-      halfW: radX * 0.72,
-      halfD: radZ * 0.72,
-      minY: my,
-      maxY: my + height,
-    };
+    const hitbox = computeMountainHitbox(mx, mz, radX, radZ, yaw, my, height);
 
     return { peakMat, peakColorHex, variant, snowMat, hitbox };
   }
@@ -2565,6 +2610,7 @@ export class WorldStreamingSystem {
         ? 340 + cellHash(gx, gz, 404) * 340
         : 240 + cellHash(gx, gz, 404) * 280;
 
+    const yaw = pRand * Math.PI * 2;
     const mat = new Float32Array(16);
     writeYMatrixToArray(
       mat,
@@ -2572,12 +2618,13 @@ export class WorldStreamingSystem {
       mx,
       baseElev + height * 0.45 - 15,
       mz,
-      pRand * Math.PI * 2,
+      yaw,
       radX,
       height,
       radZ,
     );
-    return { mx, mz, mat, variant: ((gx + gz) & 1) === 0 ? 0 : 1 };
+    const hitbox = computeMountainHitbox(mx, mz, radX, radZ, yaw, baseElev - 15, height);
+    return { mx, mz, mat, variant: ((gx + gz) & 1) === 0 ? 0 : 1, hitbox };
   }
 
   private updateMountainGrid(
@@ -4978,20 +5025,45 @@ export class WorldStreamingSystem {
       }
     }
 
-    // Solid hitboxes for every visible LOD0 mountain around player
+    // Solid rotated-cone hitboxes for EVERY nearby LOD0 & LOD1 mountain (never skipped on cache miss!)
     const pmx = Math.floor(playerX / MOUNTAIN_CELL);
     const pmz = Math.floor(playerZ / MOUNTAIN_CELL);
-    for (let dx = -1; dx <= 1; dx++) {
-      for (let dz = -1; dz <= 1; dz++) {
-        const mKey = `${this.mapId}:${pmx + dx}:${pmz + dz}`;
-        const mCell = this.lod0MountainCache.peek(mKey);
-        if (mCell && mCell.hitbox) {
-          const hb = mCell.hitbox;
-          if (
-            Math.abs(playerX - hb.x) < hb.halfW + 120 &&
-            Math.abs(playerZ - hb.z) < hb.halfD + 120
-          ) {
-            this.nearbyObstacles.push(hb);
+    if (this.mapId !== 'endless_cave' && this.mapId !== 'cosmic_frontier') {
+      for (let dx = -2; dx <= 2; dx++) {
+        for (let dz = -2; dz <= 2; dz++) {
+          const gx = pmx + dx;
+          const gz = pmz + dz;
+          const mKey = `${this.mapId}:${gx}:${gz}`;
+          let mCell = this.lod0MountainCache.peek(mKey);
+          if (mCell === undefined && Math.abs(dx) <= 1 && Math.abs(dz) <= 1) {
+            mCell = this.buildLod0MountainCell(this.mapId, gx, gz);
+            this.lod0MountainCache.set(mKey, mCell);
+          }
+          if (mCell && mCell.hitbox) {
+            const hb = mCell.hitbox;
+            if (
+              Math.abs(playerX - hb.x) < hb.halfW + 140 &&
+              Math.abs(playerZ - hb.z) < hb.halfD + 140
+            ) {
+              this.nearbyObstacles.push(hb);
+            }
+          }
+        }
+      }
+      const dgx = Math.floor(playerX / DISTANT_CELL);
+      const dgz = Math.floor(playerZ / DISTANT_CELL);
+      for (let dx = -1; dx <= 1; dx++) {
+        for (let dz = -1; dz <= 1; dz++) {
+          const dKey = `${this.mapId}:${dgx + dx}:${dgz + dz}`;
+          const dCell = this.lod1MountainCache.peek(dKey);
+          if (dCell && dCell.hitbox) {
+            const hb = dCell.hitbox;
+            if (
+              Math.abs(playerX - hb.x) < hb.halfW + 140 &&
+              Math.abs(playerZ - hb.z) < hb.halfD + 140
+            ) {
+              this.nearbyObstacles.push(hb);
+            }
           }
         }
       }

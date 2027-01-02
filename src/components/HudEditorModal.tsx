@@ -1,12 +1,20 @@
 import React, { useCallback, useRef, useState } from 'react';
 import {
   CheckCircle2,
+  Clock,
   Eye,
   EyeOff,
+  Lock,
+  LogOut,
+  RefreshCw,
+  Rocket,
   RotateCcw,
   Save,
+  Shield,
+  Sliders,
   SlidersHorizontal,
   Undo2,
+  Users,
   X,
 } from 'lucide-react';
 import {
@@ -36,14 +44,13 @@ export const HudEditorModal: React.FC<HudEditorModalProps> = ({
   const [elements, setElements] = useState<Record<HudElementId, HudElementPlacement>>(() =>
     mergeHudElements(initialElements),
   );
-  const [selectedId, setSelectedId] = useState<HudElementId>('speedometer');
+  const [selectedId, setSelectedId] = useState<HudElementId>('steer_left');
   const [previewMode, setPreviewMode] = useState(false);
   const [statusBanner, setStatusBanner] = useState<{ ok: boolean; text: string } | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
   const dragRef = useRef<{ id: HudElementId; pointerId: number } | null>(null);
 
   const selected = elements[selectedId];
-  const selectedMeta = HUD_ELEMENT_METAS.find((m) => m.id === selectedId)!;
 
   const updateSelected = useCallback(
     (patch: Partial<HudElementPlacement>) => {
@@ -75,7 +82,7 @@ export const HudEditorModal: React.FC<HudEditorModalProps> = ({
 
   const handleReset = () => {
     setElements(createDefaultHudElements());
-    setStatusBanner({ ok: true, text: 'Đã khôi phục bố cục mặc định — nhấn SAVE để lưu.' });
+    setStatusBanner({ ok: true, text: 'Đã khôi phục bố cục HUD mặc định — nhấn SAVE để lưu.' });
   };
 
   const handleRestoreLastSaved = () => {
@@ -89,7 +96,7 @@ export const HudEditorModal: React.FC<HudEditorModalProps> = ({
     if (saved) {
       savedSnapshotRef.current = normalized;
       setElements(normalized);
-      setStatusBanner({ ok: true, text: 'Đã lưu & áp dụng bố cục HUD vào gameplay.' });
+      setStatusBanner({ ok: true, text: 'Đã lưu vị trí HUD! Tất cả nút mặc định (RESET, MODEL, MP, SETTINGS...) vẫn giữ nguyên.' });
     } else {
       setStatusBanner({
         ok: false,
@@ -108,10 +115,10 @@ export const HudEditorModal: React.FC<HudEditorModalProps> = ({
         <div className="flex items-center gap-2 min-w-0">
           <SlidersHorizontal className="h-4 w-4 text-cyan-300 shrink-0" />
           <span className="font-display text-xs sm:text-sm font-black tracking-wider text-white whitespace-nowrap">
-            HUD LAYOUT EDITOR
+            CUSTOMIZE DEFAULT HUD
           </span>
-          <span className="hidden sm:inline text-[11px] font-medium text-slate-400 whitespace-nowrap">
-            16 thành phần thực tế · Tọa độ chuẩn hóa
+          <span className="hidden md:inline text-[11px] font-medium text-slate-400 whitespace-nowrap">
+            Giữ nguyên đầy đủ HUD mặc định · Kéo để chỉnh vị trí
           </span>
         </div>
 
@@ -185,7 +192,7 @@ export const HudEditorModal: React.FC<HudEditorModalProps> = ({
         </div>
       )}
 
-      {/* Full-Viewport Matching Interactive Stage (renders EXACT UnifiedHudElement components!) */}
+      {/* Stage matching Screenshot 1 default gameplay HUD 1:1 */}
       <div
         ref={stageRef}
         data-testid="hud-editor-stage"
@@ -193,7 +200,7 @@ export const HudEditorModal: React.FC<HudEditorModalProps> = ({
         onPointerUp={endDrag}
         onPointerCancel={endDrag}
         onPointerLeave={endDrag}
-        className="relative flex-1 overflow-hidden bg-[radial-gradient(ellipse_at_center,_#111c2d_0%,_#060b14_75%,_#04070d_100%)]"
+        className="relative flex-1 overflow-hidden bg-[radial-gradient(ellipse_at_center,_#132032_0%,_#060b14_75%,_#04070d_100%)]"
         style={{
           backgroundImage: previewMode
             ? undefined
@@ -202,13 +209,72 @@ export const HudEditorModal: React.FC<HudEditorModalProps> = ({
         }}
       >
         {!previewMode && (
-          <div className="pointer-events-none absolute inset-[3%] rounded-xl border border-dashed border-cyan-500/20" />
+          <div className="pointer-events-none absolute inset-[2.5%] rounded-xl border border-dashed border-cyan-500/20" />
         )}
+
+        {/* Fixed Default Utility Buttons (Always preserved in gameplay — shown as reference) */}
+        <div className="pointer-events-none absolute top-[11%] left-[12.2%] -translate-x-1/2 -translate-y-1/2 opacity-65">
+          <div className="h-[72px] w-11 bg-zinc-950/88 border border-dashed border-amber-400/50 text-zinc-100 flex flex-col items-center justify-center gap-1 rounded">
+            <RotateCcw className="w-4 h-4 text-amber-400" />
+            <span className="text-[8px] font-bold text-zinc-300">RESET</span>
+          </div>
+        </div>
+
+        <div className="pointer-events-none absolute top-[24.5%] left-[13.5%] -translate-x-1/2 -translate-y-1/2 opacity-65">
+          <div className="h-7 px-2 rounded-md bg-zinc-950/88 border border-dashed border-zinc-500/50 text-zinc-200 text-[9px] font-bold flex items-center gap-1">
+            <Clock className="w-3 h-3 text-amber-400" />
+            <span>1x</span>
+          </div>
+        </div>
+
+        <div className="pointer-events-none absolute top-[36%] left-[10%] -translate-x-1/2 -translate-y-1/2 opacity-65 flex items-center gap-1">
+          <div className="h-7 px-2.5 rounded-md bg-emerald-600/85 border border-emerald-400/60 text-white text-[9px] font-bold flex items-center gap-1">
+            <LogOut className="w-3 h-3" />
+            <span>EXIT CAR</span>
+          </div>
+          <div className="h-7 px-2 rounded-md bg-zinc-950/88 border border-zinc-600/60 text-zinc-200 text-[9px] font-bold flex items-center gap-1">
+            <RefreshCw className="w-3 h-3 text-cyan-300" />
+            <span>Refresh</span>
+          </div>
+        </div>
+
+        <div className="pointer-events-none absolute top-[8%] right-[9%] -translate-y-1/2 opacity-70 flex items-center gap-1.5">
+          <div className="w-8 h-8 rounded-lg bg-zinc-950/85 border border-dashed border-zinc-600/60 flex items-center justify-center text-zinc-300">
+            <Shield className="w-3.5 h-3.5" />
+          </div>
+          <div className="h-8 px-2.5 rounded-lg bg-zinc-950/85 border border-dashed border-cyan-500/45 flex items-center gap-1 text-[10px] font-bold text-zinc-100">
+            <Rocket className="w-3.5 h-3.5 text-cyan-300" />
+            <span>MODEL</span>
+          </div>
+          <div className="h-8 px-2.5 rounded-lg bg-zinc-950/85 border border-dashed border-emerald-500/45 flex items-center gap-1 text-[10px] font-bold text-zinc-100">
+            <Users className="w-3.5 h-3.5 text-emerald-300" />
+            <span>MP</span>
+          </div>
+          <div className="h-8 px-2.5 rounded-lg bg-zinc-950/85 border border-dashed border-amber-500/45 flex items-center gap-1 text-[10px] font-bold text-zinc-100">
+            <Sliders className="w-3.5 h-3.5 text-amber-300" />
+            <span>SETTINGS</span>
+          </div>
+          <div className="w-8 h-8 rounded-lg bg-zinc-950/85 border border-dashed border-zinc-600/60 flex items-center justify-center text-zinc-300">
+            <Lock className="w-3.5 h-3.5" />
+          </div>
+          <div className="w-8 h-8 rounded-lg bg-zinc-950/85 border border-dashed border-zinc-600/60 flex items-center justify-center text-zinc-300">
+            <EyeOff className="w-3.5 h-3.5" />
+          </div>
+        </div>
+
+        <div className="pointer-events-none absolute top-[68%] left-[96%] -translate-x-1/2 -translate-y-1/2 opacity-70">
+          <div className="h-10 px-2 rounded-lg bg-zinc-950/85 border border-dashed border-amber-500/60 text-amber-300 flex items-center justify-center text-[10px] font-bold">
+            H-BRK
+          </div>
+        </div>
 
         {HUD_ELEMENT_METAS.map((meta) => {
           const p = elements[meta.id];
           const isSel = meta.id === selectedId && !previewMode;
           if (previewMode && !p.visible) return null;
+          // Keep sub-toggles subtle unless selected so center panel stays clean like Screenshot 1
+          const isSubToggle = meta.id === 'gear' || meta.id === 'hp' || meta.id === 'n2o';
+          if (previewMode && isSubToggle) return null;
           const placementStyle = getHudPlacementStyle(p, { isEditor: !previewMode });
           return (
             <div
@@ -216,7 +282,7 @@ export const HudEditorModal: React.FC<HudEditorModalProps> = ({
               data-testid={`hud-editor-item-${meta.id}`}
               style={{
                 ...placementStyle,
-                zIndex: isSel ? 40 : 20,
+                zIndex: isSel ? 40 : isSubToggle ? 15 : 22,
               }}
               onPointerDown={(e) => {
                 if (previewMode) return;
@@ -230,9 +296,9 @@ export const HudEditorModal: React.FC<HudEditorModalProps> = ({
                 previewMode ? 'pointer-events-none' : 'cursor-grab active:cursor-grabbing'
               } ${
                 isSel
-                  ? 'rounded-2xl ring-2 ring-amber-400 ring-offset-2 ring-offset-slate-950/70'
+                  ? 'rounded-xl ring-2 ring-amber-400 ring-offset-2 ring-offset-slate-950/70'
                   : !p.visible
-                    ? 'rounded-2xl ring-1 ring-dashed ring-rose-400/70'
+                    ? 'rounded-xl ring-1 ring-dashed ring-rose-400/70'
                     : ''
               }`}
             >

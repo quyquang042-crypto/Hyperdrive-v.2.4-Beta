@@ -230,7 +230,7 @@ const AuthModalInner: React.FC<AuthModalProps> = ({
         <div className="flex items-start justify-between gap-3 border-b border-zinc-800 pb-3">
           <div>
             <div className="text-[11px] font-bold uppercase tracking-[0.2em] hd-accent-text">
-              HYPERDRIVE v2.4.7 Beta
+              HYPERDRIVE v2.4.8 Beta
             </div>
             <h2 className="font-display text-xl font-bold text-white mt-0.5">
               {needsVerification ? 'Xác minh Gmail thật' : 'Đăng nhập / Đăng ký bằng Gmail'}

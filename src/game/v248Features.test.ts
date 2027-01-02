@@ -3,17 +3,27 @@ import test from 'node:test';
 import {
   computePreloadRadiusMeters,
   getViewDistanceRangeMeters,
+  MOTION_BLUR_STRENGTH_MULT,
   PRELOAD_MILESTONES,
+  resolveDynamicShadowConfig,
   resolveEffectiveGraphicsConfig,
+  resolveLodRenderConfig,
+  resolveSsrConfig,
+  resolveTextureQualityConfig,
+  resolveVolumetricConfig,
   snapPreloadMilestone,
 } from './graphicsOptimization';
 import {
   ALL_HUD_ELEMENT_IDS,
   createDefaultHudElements,
+  getDefaultElementDeltaStyle,
   getHudPlacementStyle,
   mergeHudElements,
 } from './hudLayoutEditor';
+import { createInitialVehicleState, stepVehiclePhysics } from './physics';
 import { DEFAULT_SETTINGS } from './saveSystem';
+import { VEHICLES } from './vehiclesData';
+import { computeMountainHitbox } from './worldRenderer';
 
 test('HUD Layout Editor has all 16 unified elements with valid normalized placement styles', () => {
   assert.equal(ALL_HUD_ELEMENT_IDS.length, 16);
@@ -43,6 +53,21 @@ test('HUD Layout Editor has all 16 unified elements with valid normalized placem
   const miniEditor = getHudPlacementStyle(custom.minimap, { isEditor: true });
   assert.equal(miniEditor.display, undefined);
   assert.ok(miniEditor.opacity > 0);
+
+  // Default Screenshot-1 delta styles are untouched (zero shift) when unchanged
+  const untouchedDelta = getDefaultElementDeltaStyle('gas', undefined);
+  assert.equal(untouchedDelta.transform, undefined);
+  assert.equal(untouchedDelta.display, undefined);
+
+  const movedDelta = getDefaultElementDeltaStyle('steer_left', {
+    steer_left: { xPct: 15, yPct: 78, scale: 1.2, opacity: 0.8, visible: true },
+  });
+  assert.match(movedDelta.transform ?? '', /translate\(10\.00vw, -10\.00vh\) scale\(1\.200\)/);
+  assert.equal(movedDelta.opacity, 0.8);
+
+  const hiddenDelta = getDefaultElementDeltaStyle('minimap', custom);
+  assert.equal(hiddenDelta.display, 'none');
+  assert.equal(hiddenDelta.opacity, 0);
 
   // TEST 8: Reset matches defaults cleanly
   assert.deepEqual(mergeHudElements(defaults), defaults);
@@ -107,4 +132,98 @@ test('Preload Distance and Potato Mode operate independently across all 4 combin
   assert.equal(onOn.preloadPct, 40);
   assert.equal(onOn.potatoMode, true);
   assert.equal(onOn.shadowsEnabled, false);
+});
+
+test('v2.4.8 Motion Blur is boosted +30% and all 5 new advanced graphics tiers resolve accurately', () => {
+  assert.equal(MOTION_BLUR_STRENGTH_MULT, 1.3);
+
+  // 1. Dynamic Shadow Quality (OFF..ULTRA)
+  assert.equal(resolveDynamicShadowConfig('off').enabled, false);
+  assert.equal(resolveDynamicShadowConfig('low').mapSize, 512);
+  assert.equal(resolveDynamicShadowConfig('medium').mapSize, 1024);
+  assert.equal(resolveDynamicShadowConfig('high').mapSize, 2048);
+  assert.equal(resolveDynamicShadowConfig('ultra', false).mapSize, 4096);
+  assert.equal(resolveDynamicShadowConfig('ultra', true).mapSize, 2048);
+
+  // 2. SSR Quality
+  assert.equal(resolveSsrConfig('off').strength, 0);
+  assert.ok(resolveSsrConfig('low').strength < resolveSsrConfig('medium').strength);
+  assert.ok(resolveSsrConfig('medium').strength < resolveSsrConfig('high').strength);
+  assert.ok(resolveSsrConfig('high').strength < resolveSsrConfig('ultra').strength);
+
+  // 3. Volumetric Lighting & Fog
+  assert.equal(resolveVolumetricConfig('off', 0.5, 1.0).enabled, false);
+  const volMed = resolveVolumetricConfig('medium', 0.4, 0.8);
+  const volUltra = resolveVolumetricConfig('ultra', 0.4, 0.8);
+  assert.ok(volUltra.intensity > volMed.intensity);
+  assert.ok(volUltra.samples > volMed.samples);
+
+  // 4. Advanced Texture Quality
+  assert.equal(resolveTextureQualityConfig('low').anisotropy, 1);
+  assert.equal(resolveTextureQualityConfig('medium').anisotropy, 4);
+  assert.equal(resolveTextureQualityConfig('high').anisotropy, 8);
+  assert.equal(resolveTextureQualityConfig('ultra').anisotropy, 16);
+
+  // 5. LOD & Render Distance
+  assert.ok(resolveLodRenderConfig('very_low').distanceMult < resolveLodRenderConfig('low').distanceMult);
+  assert.ok(resolveLodRenderConfig('low').distanceMult < resolveLodRenderConfig('medium').distanceMult);
+  assert.ok(resolveLodRenderConfig('medium').distanceMult < resolveLodRenderConfig('high').distanceMult);
+  assert.ok(resolveLodRenderConfig('high').distanceMult < resolveLodRenderConfig('ultra').distanceMult);
+
+  const effUltra = resolveEffectiveGraphicsConfig({
+    ...DEFAULT_SETTINGS.performance,
+    motionBlur: true,
+    dynamicShadowQuality: 'ultra',
+    ssrQuality: 'ultra',
+    volumetricLightingQuality: 'ultra',
+    textureQuality: 'ultra',
+    lodRenderQuality: 'ultra',
+  });
+  assert.equal(effUltra.motionBlurEnabled, true);
+  assert.equal(effUltra.motionBlurMult, 1.3);
+  assert.equal(effUltra.dynamicShadow.mapSize, 4096);
+  assert.equal(effUltra.ssr.level, 4);
+  assert.equal(effUltra.volumetric.samples, 10);
+  assert.equal(effUltra.texture.anisotropy, 16);
+  assert.equal(effUltra.lod.quality, 'ultra');
+});
+
+test('v2.4.8 Mountain rotated elliptical cone hitbox blocks and deflects vehicles cleanly', () => {
+  const mountain = computeMountainHitbox(0, 120, 90, 50, Math.PI / 2, -20, 220);
+  assert.equal(mountain.isMountain, true);
+  assert.ok(mountain.halfD > mountain.halfW);
+
+  const state = createInitialVehicleState(0, 55, 0, 'horizon_valley');
+  state.y = 0;
+  state.vx = 0;
+  state.vz = 45;
+
+  const res = stepVehiclePhysics(state, 1 / 60, {
+    spec: VEHICLES.european_hypercar,
+    inputs: {
+      left: false,
+      right: false,
+      accelerate: true,
+      brake: false,
+      reverse: false,
+      handbrake: false,
+      drift: false,
+      nitro: false,
+      rocketBoost: false,
+      speedForce: false,
+      jump: false,
+    },
+    weather: 'clear',
+    adminEnabled: false,
+    mapId: 'horizon_valley',
+    steeringSensitivity: 10,
+    drivingAssist: true,
+    absEnabled: true,
+    collisionEnabled: true,
+    obstacles: [mountain],
+  });
+
+  // Vehicle must be pushed safely outside the mountain skirt and deflected away
+  assert.ok(res.z < 55, `expected push outward from mountain (got z=${res.z})`);
+  assert.ok(res.collisionImpulse > 0, 'expected non-zero mountain collision impulse');
 });

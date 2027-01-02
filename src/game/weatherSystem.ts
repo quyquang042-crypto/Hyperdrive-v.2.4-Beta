@@ -459,20 +459,54 @@ export class WeatherSystem {
   public setUltraLighting(
     ultraEnabled: boolean,
     qualityScale: number,
-    shadowQuality: 'off' | 'low' | 'medium' | 'high',
+    shadowQuality: 'off' | 'low' | 'medium' | 'high' | 'ultra',
+    overrideConfig?: {
+      mapSize: number;
+      rangeMeters: number;
+      farMeters: number;
+      bias: number;
+    },
   ): void {
     if (this.isSoftwareGl) {
       this.sunLight.castShadow = false;
       return;
     }
-    this.sunLight.castShadow = shadowQuality !== 'off';
-    const baseRes = ultraEnabled ? 2048 : shadowQuality === 'high' ? 1024 : 512;
-    const targetRes = ultraEnabled
-      ? Math.max(1024, Math.round((baseRes * qualityScale) / 256) * 256)
-      : baseRes;
-    const targetRange = ultraEnabled ? Math.round(78 * qualityScale) : shadowQuality === 'high' ? 56 : 42;
-    const targetFar = ultraEnabled ? 320 : 220;
+    const enabled = shadowQuality !== 'off';
+    this.sunLight.castShadow = enabled;
+    if (!enabled) return;
 
+    const targetRes = overrideConfig
+      ? overrideConfig.mapSize
+      : ultraEnabled
+        ? Math.max(1024, Math.round((2048 * qualityScale) / 256) * 256)
+        : shadowQuality === 'ultra'
+          ? 4096
+          : shadowQuality === 'high'
+            ? 2048
+            : shadowQuality === 'medium'
+              ? 1024
+              : 512;
+    const targetRange = overrideConfig
+      ? overrideConfig.rangeMeters
+      : ultraEnabled
+        ? Math.round(78 * qualityScale)
+        : shadowQuality === 'ultra'
+          ? 120
+          : shadowQuality === 'high'
+            ? 85
+            : shadowQuality === 'medium'
+              ? 56
+              : 38;
+    const targetFar = overrideConfig
+      ? overrideConfig.farMeters
+      : shadowQuality === 'ultra'
+        ? 420
+        : ultraEnabled || shadowQuality === 'high'
+          ? 320
+          : 240;
+    const targetBias = overrideConfig ? overrideConfig.bias : -0.0005;
+
+    this.sunLight.shadow.bias = targetBias;
     if (targetRes !== this.currentShadowRes || targetRange !== this.currentShadowRange) {
       this.currentShadowRes = targetRes;
       this.currentShadowRange = targetRange;

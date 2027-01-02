@@ -79,6 +79,13 @@ export const DEFAULT_SETTINGS: GameSettings = {
     preloadDistancePct: DEFAULT_PRELOAD_PCT,
     preloadLookAheadSec: DEFAULT_PRELOAD_LOOKAHEAD_SEC,
     potatoMode: false,
+    dynamicShadowQuality: 'off',
+    ssrQuality: 'medium',
+    volumetricLightingQuality: 'medium',
+    fogDensity: 0.35,
+    volumetricIntensity: 0.75,
+    textureQuality: 'high',
+    lodRenderQuality: 'medium',
   },
   audio: {
     masterVolume: 0.75,
@@ -270,6 +277,43 @@ export function loadSettings(): GameSettings {
         ? Math.max(1, Math.min(15, Math.round(parsed.performance.preloadLookAheadSec)))
         : DEFAULT_PRELOAD_LOOKAHEAD_SEC;
     perf.potatoMode = Boolean(parsed.performance?.potatoMode);
+    const validFiveTier = ['off', 'low', 'medium', 'high', 'ultra'] as const;
+    if (!validFiveTier.includes(perf.dynamicShadowQuality as (typeof validFiveTier)[number])) {
+      perf.dynamicShadowQuality = DEFAULT_SETTINGS.performance.dynamicShadowQuality;
+    }
+    if (!validFiveTier.includes(perf.ssrQuality as (typeof validFiveTier)[number])) {
+      perf.ssrQuality = DEFAULT_SETTINGS.performance.ssrQuality;
+    }
+    if (!validFiveTier.includes(perf.volumetricLightingQuality as (typeof validFiveTier)[number])) {
+      perf.volumetricLightingQuality = DEFAULT_SETTINGS.performance.volumetricLightingQuality;
+    }
+    if (typeof perf.fogDensity !== 'number' || !Number.isFinite(perf.fogDensity)) {
+      perf.fogDensity = DEFAULT_SETTINGS.performance.fogDensity;
+    } else {
+      perf.fogDensity = Math.max(0, Math.min(1, perf.fogDensity));
+    }
+    if (typeof perf.volumetricIntensity !== 'number' || !Number.isFinite(perf.volumetricIntensity)) {
+      perf.volumetricIntensity = DEFAULT_SETTINGS.performance.volumetricIntensity;
+    } else {
+      perf.volumetricIntensity = Math.max(0, Math.min(1.5, perf.volumetricIntensity));
+    }
+    if (
+      perf.textureQuality !== 'low' &&
+      perf.textureQuality !== 'medium' &&
+      perf.textureQuality !== 'high' &&
+      perf.textureQuality !== 'ultra'
+    ) {
+      perf.textureQuality = DEFAULT_SETTINGS.performance.textureQuality;
+    }
+    if (
+      perf.lodRenderQuality !== 'very_low' &&
+      perf.lodRenderQuality !== 'low' &&
+      perf.lodRenderQuality !== 'medium' &&
+      perf.lodRenderQuality !== 'high' &&
+      perf.lodRenderQuality !== 'ultra'
+    ) {
+      perf.lodRenderQuality = DEFAULT_SETTINGS.performance.lodRenderQuality;
+    }
     const rawMusic = parsed.audio?.musicStyle;
     const parsedMusicStyle: MusicStyleId =
       rawMusic === 'beyond_limits' || rawMusic === 'custom_dash' || rawMusic === 'hypersong'

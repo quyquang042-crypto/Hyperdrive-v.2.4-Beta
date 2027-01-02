@@ -744,7 +744,7 @@ export class GameEngine {
 
   private syncUltraAndGraphicsState(): void {
     const preset = this.settings.performance.preset;
-    const eff = resolveEffectiveGraphicsConfig(this.settings.performance);
+    const eff = resolveEffectiveGraphicsConfig(this.settings.performance, this.isMobileGpu());
     const isUltra = preset === 'ultra' && !eff.potatoMode;
     const isSuperOpt = preset === 'super_optimized' || eff.potatoMode;
     const qualityScale = getUltraQualityFactor(preset, this.adminState.enabled);
@@ -755,12 +755,14 @@ export class GameEngine {
     const viewRange = getViewDistanceRangeMeters(
       this.settings.performance.viewDistance,
       eff.potatoMode,
+      eff.lod.quality,
+      this.settings.performance.fogDensity ?? 0.35,
     );
     const isCosmicOrSpace = this.mapId === 'cosmic_frontier' || this.spaceTravelRuntime.active;
     const targetFar = nearFrontier
       ? 36000
       : isCosmicOrSpace
-        ? Math.max(14000, Math.round(9200 * viewMult))
+        ? Math.max(14000, Math.round(9200 * viewMult * eff.lod.cameraFarMult))
         : viewRange.cameraFar;
     if (Math.abs(targetFar - this.lastFarPlane) > 40) {
       this.lastFarPlane = targetFar;
@@ -785,11 +787,13 @@ export class GameEngine {
         this.renderer.setPixelRatio(dpr);
       }
       this.renderer.shadowMap.enabled = eff.shadowsEnabled;
-      this.renderer.shadowMap.type = isUltra ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
+      this.renderer.shadowMap.type =
+        eff.dynamicShadow.soft || isUltra ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
     }
     this.renderer.toneMappingExposure = eff.potatoMode ? 1.15 : isUltra ? 1.02 : 1.12;
 
     this.world.setPerformanceMode(isSuperOpt);
+    this.world.setLodQualityMultiplier(eff.lod.distanceMult);
     this.world.setPreloadConfig(
       eff.preloadEnabled,
       eff.preloadEnabled
@@ -804,7 +808,15 @@ export class GameEngine {
     this.weather.setUltraLighting(
       isUltra && !isSuperOpt,
       qualityScale,
-      eff.potatoMode ? 'off' : this.settings.performance.shadowQuality,
+      eff.potatoMode ? 'off' : eff.dynamicShadow.quality,
+      eff.dynamicShadow.enabled
+        ? {
+            mapSize: eff.dynamicShadow.mapSize,
+            rangeMeters: eff.dynamicShadow.rangeMeters,
+            farMeters: eff.dynamicShadow.farMeters,
+            bias: eff.dynamicShadow.bias,
+          }
+        : undefined,
     );
     this.weather.applyEnvironment(
       this.scene,
@@ -812,15 +824,16 @@ export class GameEngine {
       this.settings.gameplay.timeOfDay,
       this.settings.performance.viewDistance,
       this.mapId,
-      viewMult,
+      viewMult * eff.lod.distanceMult,
       nearFrontier,
     );
-    // Synchronize linear Fog near/far strictly with View Distance setting so distant geometry visibly changes!
+    // Synchronize linear/exp Fog with View Distance + LOD Quality + Fog Density
     if (!this.garageShowroomActive && !isCosmicOrSpace && this.scene.fog instanceof THREE.Fog) {
       this.scene.fog.near = viewRange.fogNear;
       this.scene.fog.far = viewRange.fogFar;
     } else if (!this.garageShowroomActive && !isCosmicOrSpace && this.scene.fog instanceof THREE.FogExp2) {
-      this.scene.fog.density = Math.max(0.00008, Math.min(0.0024, 2.2 / Math.max(500, viewRange.fogFar)));
+      const fogBoost = 0.65 + (this.settings.performance.fogDensity ?? 0.35) * 1.1;
+      this.scene.fog.density = Math.max(0.00008, Math.min(0.0032, (2.2 * fogBoost) / Math.max(500, viewRange.fogFar)));
     }
     this.spaceRenderer.setQuality(
       eff.potatoMode ? 'low' : this.settings.performance.spaceGraphicsQuality,
@@ -830,7 +843,10 @@ export class GameEngine {
       !eff.potatoMode && this.settings.gameplay.cameraEffectsEnabled,
     );
     this.world.setTextureAnisotropy(eff.anisotropy);
-    this.carHandles?.setUltraPbr(isUltra, qualityScale);
+    this.carHandles?.setUltraPbr(
+      isUltra || eff.ssr.level >= 2,
+      Math.max(isUltra ? qualityScale : 0.85, 0.8) * eff.ssr.vehicleEnvScale,
+    );
     const bloomVal = eff.bloomEnabled
       ? (this.settings.performance.bloomIntensity ?? (isUltra ? 0.6 : 0.45))
       : 0;
@@ -838,10 +854,14 @@ export class GameEngine {
     const shaderPreset = eff.potatoMode
       ? 'natural'
       : (this.settings.performance.shaderPreset ?? 'cinematic');
+    const motionBlurOn = eff.motionBlurEnabled;
     const postFxWanted =
       !eff.potatoMode &&
       !isSuperOpt &&
       (isUltra ||
+        motionBlurOn ||
+        eff.ssr.level > 0 ||
+        eff.volumetric.enabled ||
         (preset === 'high' && !this.isMobileGpu()) ||
         (preset === 'custom' &&
           (bloomVal > 0.05 ||
@@ -851,16 +871,23 @@ export class GameEngine {
     this.ultraPost.configure({
       enabled: postFxWanted,
       isSoftwareGl: this.isSoftwareGl,
-      qualityScale: isUltra ? qualityScale : Math.max(0.6, qualityScale * 0.85),
+      qualityScale: isUltra ? qualityScale : Math.max(0.7, qualityScale * 0.9),
       width: w,
       height: h,
       dpr,
       bloomIntensity: bloomVal,
       shaderPreset,
-      volumetricRays: this.settings.performance.volumetricRays !== false,
+      volumetricRays: eff.volumetric.enabled && this.settings.performance.volumetricRays !== false,
+      volumetricIntensity: eff.volumetric.intensity,
+      volumetricSamples: eff.volumetric.samples,
+      fogDiffusion: eff.volumetric.fogDiffusion,
+      ssrStrength: eff.ssr.strength,
+      ssrQualityLevel: eff.ssr.level,
       chromaticAberration: Boolean(this.settings.performance.chromaticAberration),
       sharpeningLevel: sharpenVal,
-      motionBlur: Boolean(this.settings.performance.motionBlur),
+      textureSharpMult: eff.texture.sharpenMult,
+      motionBlur: motionBlurOn,
+      motionBlurMult: eff.motionBlurMult,
     });
   }
 
@@ -5162,6 +5189,10 @@ export class GameEngine {
           if (this.ultraPost.isActive()) {
             const cw = Math.max(2, this.container.clientWidth);
             const ch = Math.max(2, this.container.clientHeight);
+            const effAdaptive = resolveEffectiveGraphicsConfig(
+              this.settings.performance,
+              this.isMobileGpu(),
+            );
             this.ultraPost.configure({
               enabled: true,
               isSoftwareGl: false,
@@ -5174,10 +5205,17 @@ export class GameEngine {
               dpr: nextDpr,
               bloomIntensity: this.settings.performance.bloomIntensity ?? 0.45,
               shaderPreset: this.settings.performance.shaderPreset ?? 'cinematic',
-              volumetricRays: this.settings.performance.volumetricRays !== false,
+              volumetricRays: effAdaptive.volumetric.enabled && this.settings.performance.volumetricRays !== false,
+              volumetricIntensity: effAdaptive.volumetric.intensity,
+              volumetricSamples: effAdaptive.volumetric.samples,
+              fogDiffusion: effAdaptive.volumetric.fogDiffusion,
+              ssrStrength: effAdaptive.ssr.strength,
+              ssrQualityLevel: effAdaptive.ssr.level,
               chromaticAberration: Boolean(this.settings.performance.chromaticAberration),
               sharpeningLevel: this.settings.performance.sharpeningLevel ?? 0.35,
-              motionBlur: Boolean(this.settings.performance.motionBlur),
+              textureSharpMult: effAdaptive.texture.sharpenMult,
+              motionBlur: effAdaptive.motionBlurEnabled,
+              motionBlurMult: effAdaptive.motionBlurMult,
             });
           }
         }

@@ -266,6 +266,11 @@ export type AnisotropicLevel = 'off' | '4x' | '8x' | '16x';
 export type AntiAliasingMode = 'off' | 'fxaa' | 'smooth';
 export type RoadReflectionMode = 'off' | 'low' | 'high';
 export type SkyDetailMode = 'standard' | 'cinematic' | 'ultra';
+export type DynamicShadowQuality = 'off' | 'low' | 'medium' | 'high' | 'ultra';
+export type SsrQuality = 'off' | 'low' | 'medium' | 'high' | 'ultra';
+export type VolumetricLightingQuality = 'off' | 'low' | 'medium' | 'high' | 'ultra';
+export type TextureQuality = 'low' | 'medium' | 'high' | 'ultra';
+export type LodRenderQuality = 'very_low' | 'low' | 'medium' | 'high' | 'ultra';
 
 export interface PerformanceSettings {
   preset: GraphicsPreset;
@@ -295,6 +300,14 @@ export interface PerformanceSettings {
   preloadDistancePct?: number; // 5..100 step 5
   preloadLookAheadSec?: number; // default 5s
   potatoMode?: boolean;
+  // v2.4.8 Advanced Graphics Controls
+  dynamicShadowQuality?: DynamicShadowQuality;
+  ssrQuality?: SsrQuality;
+  volumetricLightingQuality?: VolumetricLightingQuality;
+  fogDensity?: number; // 0.0 to 1.0
+  volumetricIntensity?: number; // 0.0 to 1.5
+  textureQuality?: TextureQuality;
+  lodRenderQuality?: LodRenderQuality;
 }
 
 export type SpeedUnitMode = 'auto' | 'kmh' | 'kms';

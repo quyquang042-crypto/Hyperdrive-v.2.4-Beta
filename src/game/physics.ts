@@ -40,6 +40,13 @@ export interface ObstacleBox {
   halfD: number;
   minY?: number;
   maxY?: number;
+  /** Optional exact rotated cone hitbox metadata for mountains so hits match the visible ridge at any angle/height. */
+  isMountain?: boolean;
+  radX?: number;
+  radZ?: number;
+  yaw?: number;
+  baseY?: number;
+  topY?: number;
 }
 
 export interface PhysicsStepOptions {
@@ -743,18 +750,70 @@ export function stepVehiclePhysics(
         }
         const dx = x - ob.x;
         const dz = z - ob.z;
-        const overlapX = ob.halfW + carRadius - Math.abs(dx);
-        const overlapZ = ob.halfD + carRadius - Math.abs(dz);
-        if (overlapX > 0 && overlapZ > 0) {
-          const hitX = overlapX < overlapZ;
-          const nx = hitX ? (dx >= 0 ? 1 : -1) : 0;
-          const nz = hitX ? 0 : (dz >= 0 ? 1 : -1);
-          if (hitX) {
-            x += nx * overlapX;
-          } else {
-            z += nz * overlapZ;
-          }
 
+        let nx = 0;
+        let nz = 0;
+        let pushDist = 0;
+        let collided = false;
+
+        if (ob.isMountain && ob.radX && ob.radZ) {
+          const baseY = ob.baseY ?? ob.minY ?? -24;
+          const topY = ob.topY ?? ob.maxY ?? baseY + 200;
+          const heightFrac = Math.max(0, Math.min(1, (y - baseY) / Math.max(1, topY - baseY)));
+          // Solid craggy skirt radius tapers linearly upward with ConeGeometry
+          const slopeScale = Math.max(0.28, (1 - heightFrac * 0.88) * 0.94);
+          const effRx = Math.max(18, ob.radX * slopeScale);
+          const effRz = Math.max(18, ob.radZ * slopeScale);
+          const yaw = ob.yaw ?? 0;
+          const cosY = Math.cos(yaw);
+          const sinY = Math.sin(yaw);
+          // Transform world delta into mountain's local unrotated space
+          const lx = dx * cosY - dz * sinY;
+          const lz = dx * sinY + dz * cosY;
+          const nxL = lx / (effRx + carRadius);
+          const nzL = lz / (effRz + carRadius);
+          const ellipDist = Math.hypot(nxL, nzL);
+          if (ellipDist < 1.0) {
+            collided = true;
+            const safeDist = Math.max(0.0001, ellipDist);
+            const uxL = nxL / safeDist;
+            const uzL = nzL / safeDist;
+            const targetLx = uxL * (effRx + carRadius);
+            const targetLz = uzL * (effRz + carRadius);
+            const pushLx = targetLx - lx;
+            const pushLz = targetLz - lz;
+            // Rotate outward push and surface normal back to world space
+            const worldPushX = pushLx * cosY + pushLz * sinY;
+            const worldPushZ = -pushLx * sinY + pushLz * cosY;
+            pushDist = Math.hypot(worldPushX, worldPushZ);
+            if (pushDist > 1e-4) {
+              nx = worldPushX / pushDist;
+              nz = worldPushZ / pushDist;
+            } else {
+              nx = dx >= 0 ? 1 : -1;
+              nz = 0;
+            }
+            x += worldPushX;
+            z += worldPushZ;
+          }
+        } else {
+          const overlapX = ob.halfW + carRadius - Math.abs(dx);
+          const overlapZ = ob.halfD + carRadius - Math.abs(dz);
+          if (overlapX > 0 && overlapZ > 0) {
+            collided = true;
+            const hitX = overlapX < overlapZ;
+            nx = hitX ? (dx >= 0 ? 1 : -1) : 0;
+            nz = hitX ? 0 : (dz >= 0 ? 1 : -1);
+            pushDist = hitX ? overlapX : overlapZ;
+            if (hitX) {
+              x += nx * pushDist;
+            } else {
+              z += nz * pushDist;
+            }
+          }
+        }
+
+        if (collided) {
           const vn = vx * nx + vz * nz;
           if (vn < 0) {
             const normalImpact = -vn;
